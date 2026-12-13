@@ -340,7 +340,8 @@ TYF_DELTA=BOARD-IP TYF_DELTA_REFLASH=1 TYF_DELTA_SERIAL=/dev/cu.usbmodemXXXX pyt
 ```
 
 `tests/delta.rs` checks the hub's delta mirror against a host stand-in for
-the board over TCP and a virtual serial port. `tests/delta_board.py` needs the flashed board and a TCP-enabled
+the board over TCP and a virtual serial port. The serial case runs on Linux only;
+macOS cannot set a baud rate on a virtual port, so it is skipped there. `tests/delta_board.py` needs the flashed board and a TCP-enabled
 `aimdb`. It checks delta over MCP, a reset seen by `watch_instance`, sample
 correlation at the hub, a v1 → v2 → v1 reflash, and the serial keepalive
 recovery.
