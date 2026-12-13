@@ -14,6 +14,7 @@ source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8
 dependencies = [
  "aimdb-build-info",
  "aimdb-core",
+ "aimdb-tcp-connector",
  "aimdb-tokio-adapter",
  "aimdb-uds-connector",
  "anyhow",
@@ -52,7 +53,6 @@ dependencies = [
  "aimdb-core",
  "aimdb-derive",
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -63,6 +63,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "aimdb-tcp-connector"
+version = "0.2.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+dependencies = [
+ "aimdb-core",
 ]
 
 [[package]]
@@ -545,15 +553,14 @@ dependencies = [
  "aimdb-client",
  "aimdb-core",
  "aimdb-data-contracts",
+ "aimdb-tcp-connector",
  "aimdb-tokio-adapter",
  "aimdb-uds-connector",
  "anyhow",
- "futures-util",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
- "tokio-util",
 ]
 
 [[package]]
@@ -626,7 +633,6 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
- "libc",
  "pin-project-lite",
  "tokio",
 ]

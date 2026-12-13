@@ -8,13 +8,12 @@ publish = false
 [dependencies]
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
+serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
-tokio-util = { version = "0.7", features = ["codec"] }
-futures-util = "0.3"
 aimdb-core = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["std"] }
-aimdb-tokio-adapter = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["tokio-runtime", "observability"] }
-aimdb-data-contracts = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["migratable", "linkable-json"] }
+aimdb-tokio-adapter = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["net", "observability"] }
+aimdb-data-contracts = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["migratable"] }
+aimdb-tcp-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["std"] }
 aimdb-uds-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c" }
-aimdb-client = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c" }
+aimdb-client = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["transport-tcp"] }

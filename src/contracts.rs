@@ -1,6 +1,4 @@
-use aimdb_data_contracts::{
-    migration_chain, ContractShape, Key, MigrationError, MigrationStep, SchemaType,
-};
+use aimdb_data_contracts::{Key, MigrationError, MigrationStep, SchemaType};
 use serde::{Deserialize, Serialize};
 
 pub const STATIONS: [&str; 3] = ["alpha", "beta", "gamma"];
@@ -57,11 +55,13 @@ impl MigrationStep for WattsToMilliwatts {
     }
 }
 
-impl ContractShape for PowerReadingV1 {}
-impl ContractShape for PowerReadingV2 {}
-migration_chain! {
-    type Current = PowerReadingV2;
-    steps { WattsToMilliwatts: PowerReadingV1 => PowerReadingV2 }
+// AimX streams the record value. Both shapes reject unknown fields, so a
+// payload carrying both units cannot silently match the first variant.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum IncomingPowerReading {
+    Watts(PowerReadingV1),
+    Milliwatts(PowerReadingV2),
 }
 
 #[cfg(test)]
@@ -88,10 +88,5 @@ mod tests {
         })
         .is_err());
         assert!(WattsToMilliwatts::down(PowerReadingV2 { milliwatts: 1, ..w }).is_err());
-        use aimdb_data_contracts::{link_codecs::Json, MigrationChain};
-        let payload = serde_json::to_vec(&w).unwrap();
-        assert_eq!(PowerReadingV2::migrate_from(2, &payload, &Json).unwrap(), w);
-        assert!(PowerReadingV2::migrate_from(3, &payload, &Json).is_err());
-        assert!(PowerReadingV2::migrate_from(1, &payload, &Json).is_err());
     }
 }

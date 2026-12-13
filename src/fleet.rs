@@ -20,6 +20,8 @@ struct Member {
     path: PathBuf,
     link: PathBuf,
     child: Option<Child>,
+    port: u16,
+    generation: u32,
 }
 impl Member {
     fn new(dir: &std::path::Path, name: &'static str, version: u32) -> Result<Self> {
@@ -32,10 +34,12 @@ impl Member {
             link,
             version,
             child: None,
+            port: 0,
+            generation: 0,
         })
     }
-    fn spawn(&mut self, generation: u32, address: &str) -> Result<()> {
-        let output = if self.name == "hub" {
+    fn spawn(&mut self, address: &str) -> Result<()> {
+        let output = if self.name != "hub" {
             Stdio::piped()
         } else {
             Stdio::null()
@@ -43,7 +47,11 @@ impl Member {
         let child = Command::new(std::env::current_exe()?)
             .args(["--node", self.name])
             .arg(&self.path)
-            .args([&self.version.to_string(), &generation.to_string(), address])
+            .args([
+                &self.version.to_string(),
+                &self.generation.to_string(),
+                address,
+            ])
             .stdin(Stdio::piped())
             .stdout(output)
             .spawn()?;
@@ -102,20 +110,45 @@ impl Drop for Member {
     }
 }
 
-async fn start(
-    station: &mut Member,
-    hub: &mut Member,
-    address: &str,
-    generation: &mut u32,
-) -> Result<()> {
-    // Keep generation + tick within the exact integer range of JSON clients.
+// The station binds before reporting the port. No temporary listener or
+// check-then-bind race is needed. A restart reuses the same client endpoint.
+async fn bind_station(station: &mut Member, generation: &mut u32) -> Result<()> {
+    // Keep generation + tick in the exact integer range of JSON clients.
     *generation = generation
         .checked_add(1)
         .filter(|n| *n < 1 << 21)
         .context("sample generations exhausted")?;
-    station.spawn(*generation, address)?;
-    station.ready(Some((POWER, *generation))).await?;
-    hub.ready(Some((station.name, *generation))).await
+    station.generation = *generation;
+    station.spawn(&station.port.to_string())?;
+    let stdout = station
+        .child
+        .as_mut()
+        .and_then(|child| child.stdout.take())
+        .context("missing station port pipe")?;
+    let port = timeout(
+        Duration::from_secs(10),
+        tokio::task::spawn_blocking(move || std::io::BufReader::new(stdout).lines().next()),
+    )
+    .await
+    .with_context(|| format!("{} TCP timeout", station.name))??
+    .with_context(|| format!("{} failed to bind TCP port {}", station.name, station.port))??;
+    station.port = port.parse()?;
+    Ok(())
+}
+
+async fn start(station: &mut Member, hub: &mut Member, generation: &mut u32) -> Result<()> {
+    if station.child.is_none() {
+        bind_station(station, generation).await?;
+    }
+    // Release the station only once the hub's subscriptions are configured.
+    station
+        .child
+        .as_mut()
+        .and_then(|child| child.stdin.as_mut())
+        .context("missing station control pipe")?
+        .write_all(b"1")?;
+    station.ready(Some((POWER, station.generation))).await?;
+    hub.ready(Some((station.name, station.generation))).await
 }
 
 pub async fn run() -> Result<()> {
@@ -124,22 +157,18 @@ pub async fn run() -> Result<()> {
         .permissions(fs::Permissions::from_mode(0o700))
         .tempdir_in("/tmp")?;
     let mut hub = Member::new(dir.path(), "hub", 2)?;
-    hub.spawn(0, "-")?;
-    let stdout = hub.child.as_mut().unwrap().stdout.take().unwrap();
-    let address = timeout(
-        Duration::from_secs(10),
-        tokio::task::spawn_blocking(move || std::io::BufReader::new(stdout).lines().next()),
-    )
-    .await
-    .context("hub TCP timeout")??
-    .context("hub failed to bind")??;
-    hub.ready(None).await?;
     let mut stations = vec![];
     let mut generation = 0;
     for name in STATIONS {
         let mut station = Member::new(dir.path(), name, if name == "beta" { 2 } else { 1 })?;
-        start(&mut station, &mut hub, &address, &mut generation).await?;
+        bind_station(&mut station, &mut generation).await?;
         stations.push(station);
+    }
+    let ports: Vec<_> = stations.iter().map(|s| s.port).collect();
+    hub.spawn(&serde_json::to_string(&ports)?)?;
+    hub.ready(None).await?;
+    for station in &mut stations {
+        start(station, &mut hub, &mut generation).await?;
     }
     println!("Talk to Your Fleet\n");
     for m in stations.iter().chain([&hub]) {
@@ -199,9 +228,7 @@ Commands: upgrade|downgrade|stop|start <station>, status, quit"#
                 };
                 match *action {
                     "stop" => m.stop(),
-                    "start" if m.child.is_none() => {
-                        start(m, &mut hub, &address, &mut generation).await?
-                    }
+                    "start" if m.child.is_none() => start(m, &mut hub, &mut generation).await?,
                     "upgrade" | "downgrade" => {
                         let target = if *action == "upgrade" { 2 } else { 1 };
                         if target == m.version {
@@ -212,7 +239,7 @@ Commands: upgrade|downgrade|stop|start <station>, status, quit"#
                             m.stop();
                             println!("{} offline", m.name);
                             sleep(Duration::from_secs(5)).await;
-                            start(m, &mut hub, &address, &mut generation).await?;
+                            start(m, &mut hub, &mut generation).await?;
                         }
                     }
                     _ => (),

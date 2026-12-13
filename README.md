@@ -7,7 +7,7 @@ A separate terminal or a local MCP client can inspect the live fleet.
 ```text
 Alpha (420 W)   Beta (315000 mW)   Gamma (280 W)
      └───────────────┼─────────────────┘
-             loopback TCP / JSON
+             AimX over loopback TCP
                      ↓
            Hub (alpha, beta, gamma)
              all in milliwatts
@@ -19,18 +19,23 @@ CLI or MCP client → aimdb → four read-only AimX Unix sockets
 
 Start with [the station](src/station.rs). Its builder configures one typed
 `power` record. A `.source()` publishes a simulated sample every second.
-`.link_to()` forwards the record to the station's TCP topic. The same record
-is available locally over read-only AimX.
+A read-only `TcpServer` serves that record to the hub. A separate Unix
+socket exposes it to the CLI and MCP clients.
 
-[The hub](src/hub.rs) uses `.link_from()` on each station's topic. The
-inbound link checks the version in the frame and calls
-`PowerReadingV2::migrate_from`. AimDB records whether the sample was
-accepted directly or upgraded. Both builders finish with `builder.run().await`.
+[The hub](src/hub.rs) registers a `TcpClient` for each station. Each
+client has its own scheme, so `.link_from("alpha://power")` subscribes
+to Alpha's `power` record. AimDB reconnects and restores the subscription
+when a station restarts. Both builders finish with `builder.run().await`.
 
-[The shared contracts](src/contracts.rs) declare the typed keys, schemas
-and migration chain. [The TCP connector](src/transport.rs) moves JSON
-between AimDB's outbound routes and inbound dispatcher. It has no power
-conversion logic.
+[The shared contracts](src/contracts.rs) declare typed keys, schemas
+and one checked `MigrationStep`. Station payloads contain only `sample`
+and either `watts` or `milliwatts`. The hub uses these distinct shapes
+to select the conversion and report migration counts. It rejects mixed
+or unknown fields. A future version with the same fields but different
+semantics would need an explicit version signal.
+
+Use the station's declared `SchemaType` metadata to verify the version.
+This is what `watch_instance` compares across restarts.
 
 See the [AimDB usage guide](https://github.com/aimdb-dev/aimdb/blob/46e2f05c14545a2bb5c3a939ba8a60653603a05c/docs/aimdb-usage-guide.md)
 for the builder and migration patterns.
@@ -132,11 +137,12 @@ a repeating offset of 0, +2, +1, −1, −2, 0 watts. Sample IDs combine a
 fleet-wide process generation with a 32-bit tick. Compare identical IDs
 because sequential reads can straddle a tick.
 
-The application sends bounded newline-delimited JSON over an ephemeral
-loopback TCP port. The hub uses AimDB's MigrationStep for checked v1
-conversion, passes v2 through, and retains the last accepted sample on
-invalid or stale input. Use a trusted local machine. This demo transport
-does not authenticate local TCP senders.
+Each station binds a loopback port chosen by the OS and waits for the hub
+before publishing. Restarts reuse the port. If another process claims a
+stopped station's port, restart the fleet to allocate fresh ports. Use a
+trusted local machine because these read-only connections are unauthenticated.
+The hub retains its last accepted sample while a station is offline or
+sends invalid, duplicate or older readings.
 
 If discovery fails, run the client on the same host and user account,
 check access to /tmp and recopy endpoints after a full restart. If watch

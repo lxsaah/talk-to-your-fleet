@@ -68,6 +68,8 @@ def match_alpha(field, scale):
     common = station.keys() & hub.keys()
     assert len(common) >= 2, (station, hub)
     for sample in common:
+        assert set(station[sample]) == {"sample", field}
+        assert set(hub[sample]) == {"sample", "milliwatts"}
         assert station[sample][field] * scale == hub[sample]["milliwatts"]
 
 
@@ -92,13 +94,14 @@ def exercise():
             assert not record["writable"]
             if name == "hub":
                 route, = record["inbound_routes"]
+                assert route["link"] == record["record_key"] + "://power", route
                 stats = route["stats"]
                 assert stats["accepted"] > 0, stats
                 upgrades = sum(u["count"] for u in stats["upgraded"] if u["from"] == 1)
                 assert (upgrades > 0) == (record["record_key"] != "beta"), stats
             else:
                 assert record["producer_count"] == 1, record
-                assert record["outbound_connector_count"] == 1, record
+                assert record["outbound_connector_count"] == 0, record
     match_alpha("watts", 1000)
     others = ["beta", "gamma"]
     before = {name: read(name)["sample"] for name in others}
