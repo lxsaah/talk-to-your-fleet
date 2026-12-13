@@ -1,4 +1,3 @@
-use crate::contracts::{PowerReadingV1, PowerReadingV2, POWER_V1, POWER_V2};
 use aimdb_core::remote::SecurityPolicy;
 use aimdb_core::{buffer::BufferCfg, AimDbBuilder};
 use aimdb_data_contracts::SchemaType;
@@ -6,17 +5,18 @@ use aimdb_tcp_connector::TcpServer;
 use aimdb_tokio_adapter::net::TokioTcpListener;
 use aimdb_tokio_adapter::{TokioAdapter, TokioRecordRegistrarExt};
 use aimdb_uds_connector::UdsServer;
+use fleet_contracts::{PowerReadingV1, PowerReadingV2, POWER_V1, POWER_V2};
 use std::sync::Arc;
-#[cfg(feature = "sim")]
-use {
-    crate::contracts::{simulation::PowerParams, STATIONS},
-    aimdb_data_contracts::{SimProfile, SimulatableRegistrarExt},
-    rand::{rngs::SmallRng, SeedableRng},
-};
 #[cfg(not(feature = "sim"))]
 use {
-    crate::{contracts::WattsToMilliwatts, sensor::PowerSensor},
+    crate::{contracts::Upgrade, sensor::PowerSensor},
     aimdb_data_contracts::MigrationStep,
+};
+#[cfg(feature = "sim")]
+use {
+    aimdb_data_contracts::{SimProfile, SimulatableRegistrarExt},
+    fleet_contracts::{simulation::PowerParams, BASE_WATTS, STATIONS},
+    rand::{rngs::SmallRng, SeedableRng},
 };
 
 pub async fn run(
@@ -40,7 +40,7 @@ pub async fn run(
         let profile = SimProfile {
             interval_ms: 1000,
             params: PowerParams {
-                base_watts: [420, 315, 280][index],
+                base_watts: BASE_WATTS[index],
                 generation,
             },
         };
@@ -66,7 +66,7 @@ pub async fn run(
             #[cfg(not(feature = "sim"))]
             record.source(move |_, producer| {
                 sensor.run(move |reading| {
-                    if let Ok(value) = WattsToMilliwatts::up(reading) {
+                    if let Ok(value) = Upgrade::up(reading) {
                         producer.produce(value);
                     }
                 })

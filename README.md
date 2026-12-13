@@ -100,6 +100,62 @@ station's version leaves it stopped until start. Repeating the current
 selection has no effect. Ctrl+C, SIGTERM and terminal EOF also shut down
 the fleet. Unexpected child exits end the run.
 
+## Add a real board: delta on an STM32
+
+Delta is a fourth station that runs on an STM32H563ZI Nucleo instead of
+the host. It produces `power_reading@1` once per second, about 350 W, and
+serves it read-only over AimX on two transports: TCP port 7001 over
+Ethernet and the ST-LINK USB serial port at 115200 baud. All stations, the
+board included, use the same `fleet-contracts` crate in `contracts/`, so
+they declare and serialize the same contract types. The hub upgrades
+delta's readings with the same `MigrationStep` as Alpha's and Gamma's.
+
+```text
+STM32 (delta) ──AimX over TCP or USB serial──▶ Hub (delta, milliwatts)
+       ▲
+       └── aimdb CLI / aimdb mcp at tcp://BOARD-IP:7001
+```
+
+You need the Nucleo connected over USB and, for TCP, an Ethernet cable on a
+LAN with DHCP. Install [probe-rs](https://probe.rs), then flash the
+firmware:
+
+```sh
+cd firmware
+cargo run          # flashes over the ST-LINK and prints delta=tcp://BOARD-IP:7001
+```
+
+Start the fleet with the board's address. The hub dials the board, so the
+firmware needs no host address:
+
+```sh
+aimdb run --path . -- --delta BOARD-IP          # or TYF_DELTA=BOARD-IP
+aimdb run --path . -- --delta serial:///dev/cu.usbmodemXXXX   # USB serial, no Ethernet
+```
+
+The board's TCP endpoint is not found by `aimdb instance list`, which only
+scans local Unix sockets. Pass it explicitly, and use a CLI built with TCP
+support (`aimdb mcp` is the same binary):
+
+```sh
+cargo install --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli --features transport-tcp
+aimdb --connect "$delta" record list         # power, power_reading v1
+aimdb --connect "$hub" record get delta      # same sample ID, in milliwatts
+aimdb watch instance "$alpha" "$beta" "$gamma" "$hub" "$delta" --timeout 60
+```
+
+A serial line has one client. With `--delta serial://…` the hub holds the
+line, so inspect the board over TCP, or stop the fleet and use
+`aimdb --connect "serial:///dev/cu.usbmodemXXXX?baud=115200"` directly.
+
+Delta has no operator commands: it is not a child process. Press the
+board's reset button or run `probe-rs reset --chip STM32H563ZITx` to cause
+an outage. Over serial the hub resumes about 2 s after the board boots,
+because the serial client's keepalive learns that the board lost its
+session. Over TCP it resumes about 10 s after the board has a DHCP lease:
+the hub only notices the dead connection when the board answers a
+retransmitted ping with a reset.
+
 ## Ask an agent
 
 Configure a local stdio client that supports MCP. For clients using
@@ -187,7 +243,13 @@ cargo test --locked
 cargo test --locked --no-default-features
 cargo build --locked
 python3 tests/mcp.py
+TYF_DELTA=BOARD-IP TYF_DELTA_SERIAL=/dev/cu.usbmodemXXXX python3 tests/delta_board.py
 ```
+
+`tests/delta.rs` checks the hub's delta mirror against a host stand-in for
+the board. `tests/delta_board.py` needs the flashed board and a TCP-enabled
+`aimdb`. It checks delta over MCP, a reset seen by `watch_instance`, sample
+correlation at the hub, and the serial keepalive recovery.
 
 The Python 3.9+ regression starts the binary and the pinned CLI's MCP server,
 checks discovery, monitors an operator upgrade, matches live samples,

@@ -4,12 +4,14 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
+exclude = ["firmware"]
 
 [features]
 default = ["sim"]
-sim = ["aimdb-data-contracts/simulatable", "dep:rand"]
+sim = ["fleet-contracts/sim", "aimdb-data-contracts/simulatable", "dep:rand"]
 
 [dependencies]
+fleet-contracts = { path = "contracts" }
 anyhow = "1"
 rand = { version = "0.10.1", default-features = false, optional = true }
 serde = { version = "1", features = ["derive"] }
@@ -22,3 +24,4 @@ aimdb-data-contracts = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2
 aimdb-tcp-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["std"] }
 aimdb-uds-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c" }
 aimdb-client = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["transport-tcp"] }
+aimdb-serial-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["std"] }

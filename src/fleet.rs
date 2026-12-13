@@ -1,6 +1,6 @@
-use crate::contracts::{POWER, STATIONS};
 use aimdb_client::AimxConnection;
 use anyhow::{bail, Context, Result};
+use fleet_contracts::{DELTA_PORT, GENERATION_LIMIT, POWER, STATIONS};
 use std::os::unix::fs::PermissionsExt;
 use std::{
     fs,
@@ -38,7 +38,7 @@ impl Member {
             generation: 0,
         })
     }
-    fn spawn(&mut self, address: &str) -> Result<()> {
+    fn spawn(&mut self, address: &str, delta: &str) -> Result<()> {
         let output = if self.name != "hub" {
             Stdio::piped()
         } else {
@@ -51,6 +51,7 @@ impl Member {
                 &self.version.to_string(),
                 &self.generation.to_string(),
                 address,
+                delta,
             ])
             .stdin(Stdio::piped())
             .stdout(output)
@@ -116,10 +117,10 @@ async fn bind_station(station: &mut Member, generation: &mut u32) -> Result<()> 
     // Keep generation + tick in the exact integer range of JSON clients.
     *generation = generation
         .checked_add(1)
-        .filter(|n| *n < 1 << 21)
+        .filter(|n| *n < GENERATION_LIMIT)
         .context("sample generations exhausted")?;
     station.generation = *generation;
-    station.spawn(&station.port.to_string())?;
+    station.spawn(&station.port.to_string(), "-")?;
     let stdout = station
         .child
         .as_mut()
@@ -151,7 +152,78 @@ async fn start(station: &mut Member, hub: &mut Member, generation: &mut u32) -> 
     hub.ready(Some((station.name, station.generation))).await
 }
 
-pub async fn run() -> Result<()> {
+/// Normalizes the board's endpoint: `HOST[:PORT]` or `tcp://HOST[:PORT]` for
+/// Ethernet, `serial:///dev/DEVICE[?baud=N]` for the ST-LINK USB serial port.
+pub fn delta_endpoint(value: &str) -> Result<String> {
+    let value = value.trim();
+    if let Some(device) = value.strip_prefix("serial://") {
+        let (path, baud) = match device.split_once("?baud=") {
+            Some((path, baud)) => (path, baud.parse::<u32>().context("invalid baud")?),
+            None => (device, 115_200),
+        };
+        anyhow::ensure!(path.starts_with('/'), "expected serial:///dev/DEVICE");
+        return Ok(format!("serial://{path}?baud={baud}"));
+    }
+    let value = value.trim_start_matches("tcp://");
+    let (host, port) = match value.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse::<u16>().context("invalid delta port")?),
+        None => (value, DELTA_PORT),
+    };
+    anyhow::ensure!(!host.is_empty(), "missing delta host");
+    Ok(format!("tcp://{host}:{port}"))
+}
+
+/// One status line for delta.
+///
+/// Over TCP the supervisor asks the board for its declared schema. A serial
+/// line has one client, the hub, so the line reports what the hub mirrors.
+async fn delta_status(endpoint: &str, hub: &Member) -> String {
+    let result = timeout(Duration::from_secs(2), async {
+        if endpoint.starts_with("serial://") {
+            let conn = AimxConnection::connect(hub.link.to_str().unwrap())
+                .await
+                .ok()?;
+            // The mirror holds its last value through an outage: an advancing
+            // sample is what shows the board is alive.
+            let sample = |v: serde_json::Value| v["sample"].as_u64();
+            let before = sample(conn.get_record("delta").await.ok()?.value)?;
+            sleep(Duration::from_millis(1_100)).await;
+            let after = sample(conn.get_record("delta").await.ok()?.value)?;
+            return (after != before)
+                .then(|| format!("delta  Online  via hub over serial, sample {after}"));
+        }
+        let conn = AimxConnection::connect(endpoint).await.ok()?;
+        let records = conn.list_records().await.ok()?;
+        let power = records.iter().find(|r| r.record_key == "power")?;
+        Some(format!(
+            "delta  Online  power_reading@{} (STM32)",
+            power.schema_version?
+        ))
+    })
+    .await;
+    result
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| format!("delta  Offline or silent (STM32 at {endpoint})"))
+}
+
+/// Waits for the hub to mirror a first reading from the board.
+async fn delta_ready(hub: &Member) -> bool {
+    timeout(Duration::from_secs(15), async {
+        loop {
+            if let Ok(conn) = AimxConnection::connect(hub.link.to_str().unwrap()).await {
+                if conn.get_record("delta").await.is_ok() {
+                    return;
+                }
+            }
+            sleep(Duration::from_millis(250)).await;
+        }
+    })
+    .await
+    .is_ok()
+}
+
+pub async fn run(delta: Option<String>) -> Result<()> {
     let dir = tempfile::Builder::new()
         .prefix("tyf-")
         .permissions(fs::Permissions::from_mode(0o700))
@@ -165,14 +237,29 @@ pub async fn run() -> Result<()> {
         stations.push(station);
     }
     let ports: Vec<_> = stations.iter().map(|s| s.port).collect();
-    hub.spawn(&serde_json::to_string(&ports)?)?;
+    hub.spawn(
+        &serde_json::to_string(&ports)?,
+        delta.as_deref().unwrap_or("-"),
+    )?;
     hub.ready(None).await?;
     for station in &mut stations {
         start(station, &mut hub, &mut generation).await?;
     }
+    if let Some(endpoint) = &delta {
+        if !delta_ready(&hub).await {
+            println!("Delta is not reachable at {endpoint} yet. The hub keeps retrying.");
+        }
+    }
     println!("Talk to Your Fleet\n");
     for m in stations.iter().chain([&hub]) {
         println!("{}=unix://{}", m.name, m.link.display())
+    }
+    match &delta {
+        Some(endpoint) if endpoint.starts_with("tcp://") => println!("delta={endpoint}"),
+        Some(endpoint) => {
+            println!("# delta: the hub holds {endpoint}; inspect the board over its TCP endpoint")
+        }
+        None => (),
     }
     println!(
         r#"aimdb instance list
@@ -205,6 +292,9 @@ Commands: upgrade|downgrade|stop|start <station>, status, quit"#
                 m.version
             );
         }
+        if let Some(endpoint) = &delta {
+            println!("{}", delta_status(endpoint, &hub).await);
+        }
         print!("fleet > ");
         std::io::stdout().flush()?;
         let line = loop {
@@ -223,6 +313,10 @@ Commands: upgrade|downgrade|stop|start <station>, status, quit"#
             ["status"] | [] => continue,
             [action, name] if matches!(*action, "stop" | "start" | "upgrade" | "downgrade") => {
                 let Some(m) = stations.iter_mut().find(|m| m.name == *name) else {
+                    if *name == "delta" {
+                        println!("Delta runs on the board. Reset or reflash it there.");
+                        continue;
+                    }
                     println!("Expected alpha, beta or gamma");
                     continue;
                 };
