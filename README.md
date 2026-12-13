@@ -31,7 +31,7 @@ client has its own scheme, so `.link_from("alpha://power")` subscribes
 to Alpha's `power` record. AimDB reconnects and restores the subscription
 when a station restarts. Both builders finish with `builder.run().await`.
 
-[The shared contracts](src/contracts.rs) declare typed keys, schemas
+[The shared contracts](contracts/src/lib.rs) declare typed keys, schemas
 and one checked `MigrationStep`. Station payloads contain only `sample`
 and either `watts` or `milliwatts`. The hub uses these distinct shapes
 to select the conversion and report migration counts. It rejects mixed
@@ -44,14 +44,33 @@ This is what `watch_instance` compares across restarts.
 See the [AimDB usage guide](https://github.com/aimdb-dev/aimdb/blob/46e2f05c14545a2bb5c3a939ba8a60653603a05c/docs/aimdb-usage-guide.md)
 for the builder and migration patterns.
 
+## Prerequisites
+
+- **Linux or macOS.** All four instances run on one host.
+- **Git**, to fetch this repository and the pinned AimDB crates on the
+  first build.
+- **Rust 1.98 or newer**, installed with [rustup](https://rustup.rs), plus
+  the native linker of your platform (Xcode Command Line Tools on macOS,
+  `build-essential` or equivalent on Linux). The pinned AimDB revision
+  does not build with older compilers. If `rustc --version` shows an older
+  version, run `rustup update stable`.
+- **The AimDB CLI** from the same revision as the Rust dependencies. It
+  provides `aimdb run`, the inspection commands and `aimdb mcp`:
+
+  ```sh
+  cargo install --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli
+  ```
+
+- **Network access** for the first build. No broker, Docker, model or API
+  key is required.
+- **Python 3.9+**, only to run the regression tests.
+
+The walkthrough below needs no hardware. The optional STM32 station is
+described separately under [Add a real board](#add-a-real-board-delta-on-an-stm32).
+
 ## Run
 
-Use Linux or macOS with Git, a current stable Rust toolchain, a native
-linker and network access for the initial build. Install the matching CLI
-from the same revision as the Rust dependencies.
-
 ```sh
-cargo install --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli
 aimdb run --git https://github.com/lxsaah/talk-to-your-fleet
 ```
 
@@ -59,7 +78,7 @@ The runner displays the repository and commit before building and executing
 code locally. Verify both before accepting. While the repository is private
 you need Git read access. Until this change lands on main, use
 `aimdb run --path .` from the checked-out branch. The first compilation
-can take several minutes. No broker, Docker, model or API key is required.
+can take several minutes.
 
 ## Try it with two terminals
 
@@ -100,81 +119,6 @@ station's version leaves it stopped until start. Repeating the current
 selection has no effect. Ctrl+C, SIGTERM and terminal EOF also shut down
 the fleet. Unexpected child exits end the run.
 
-## Add a real board: delta on an STM32
-
-Delta is a fourth station that runs on an STM32H563ZI Nucleo instead of
-the host. It produces `power_reading@1` once per second, about 350 W, and
-serves it read-only over AimX on two transports: TCP port 7001 over
-Ethernet and the ST-LINK USB serial port at 115200 baud. All stations, the
-board included, use the same `fleet-contracts` crate in `contracts/`, so
-they declare and serialize the same contract types. The hub upgrades
-delta's readings with the same `MigrationStep` as Alpha's and Gamma's.
-
-```text
-STM32 (delta) ──AimX over TCP or USB serial──▶ Hub (delta, milliwatts)
-       ▲
-       └── aimdb CLI / aimdb mcp at tcp://BOARD-IP:7001
-```
-
-You need the Nucleo connected over USB and, for TCP, an Ethernet cable on a
-LAN with DHCP. Install [probe-rs](https://probe.rs), then flash the
-firmware:
-
-```sh
-cd firmware
-cargo run          # flashes over the ST-LINK and prints delta=tcp://BOARD-IP:7001
-```
-
-Start the fleet with the board's address. The hub dials the board, so the
-firmware needs no host address:
-
-```sh
-aimdb run --path . -- --delta BOARD-IP          # or TYF_DELTA=BOARD-IP
-aimdb run --path . -- --delta serial:///dev/cu.usbmodemXXXX   # USB serial, no Ethernet
-```
-
-The board's TCP endpoint is not found by `aimdb instance list`, which only
-scans local Unix sockets. Pass it explicitly, and use a CLI built with TCP
-support (`aimdb mcp` is the same binary):
-
-```sh
-cargo install --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli --features transport-tcp
-aimdb --connect "$delta" record list         # power, power_reading v1
-aimdb --connect "$hub" record get delta      # same sample ID, in milliwatts
-aimdb watch instance "$alpha" "$beta" "$gamma" "$hub" "$delta" --timeout 60
-```
-
-A serial line has one client. With `--delta serial://…` the hub holds the
-line, so inspect the board over TCP, or stop the fleet and use
-`aimdb --connect "serial:///dev/cu.usbmodemXXXX?baud=115200"` directly.
-
-### Upgrade delta by reflashing
-
-The firmware comes in two versions built from the same source. The default
-build declares `power_reading@1` (watts); `--features v2` declares
-`power_reading@2` (milliwatts), converted with the same `Upgrade` step the
-hub uses. AimDB does not flash boards: upgrade delta yourself while the
-fleet and an instance watch keep running:
-
-```sh
-cd firmware
-cargo run --features v2    # upgrade: power_reading@2
-cargo run                  # roll back: power_reading@1
-```
-
-The watch reports delta unreachable, reachable, and `schema_changed v1 → v2`,
-just like `upgrade alpha`. The hub passes v2 readings through unchanged and
-upgrades v1 readings again after a rollback. `instance info` on delta shows
-which firmware is running under `power_reading` in its build information.
-
-Delta has no operator commands: it is not a child process. Press the
-board's reset button or run `probe-rs reset --chip STM32H563ZITx` to cause
-an outage. Over serial the hub resumes about 2 s after the board boots,
-because the serial client's keepalive learns that the board lost its
-session. Over TCP it resumes about 10 s after the board has a DHCP lease:
-the hub only notices the dead connection when the board answers a
-retransmitted ping with a reset.
-
 ## Ask an agent
 
 Configure a local stdio client that supports MCP. For clients using
@@ -209,6 +153,105 @@ and needs two consecutive failed observations to report an outage. A gap
 between calls can hide a short restart. Use the continuous CLI watch to
 repeat the experiment. A reachable endpoint alone cannot prove freshness.
 
+## Add a real board: delta on an STM32
+
+This part is optional. It adds a fifth AimDB instance, a fourth station
+called delta, that runs on a microcontroller instead of your computer. Delta
+produces readings of about 350 W and declares `power_reading@1`, like Alpha
+and Gamma. All stations, the board included, use the same contract types
+from `contracts/`, so the hub treats delta like any other station.
+
+```text
+STM32 (delta) ──AimX over Ethernet or USB serial──▶ Hub (delta, milliwatts)
+       ▲
+       └── aimdb CLI / aimdb mcp at tcp://BOARD-IP:7001
+```
+
+### What you need
+
+| Item | Why |
+| --- | --- |
+| An ST Nucleo-H563ZI board | The firmware targets this board and its pinout. Other boards need code changes. |
+| A USB cable to the board's ST-LINK connector | Flashing, logs and the optional serial link to the hub. |
+| An Ethernet cable to a LAN with DHCP, reachable from your computer | Lets the CLI and your agent inspect the board. Without it, the board can only feed the hub over USB. |
+| [probe-rs](https://probe.rs) | Flashes the firmware. AimDB does not flash boards. |
+| The ARM target `thumbv8m.main-none-eabihf` | Installed automatically by rustup from `firmware/rust-toolchain.toml` on the first build. |
+| An `aimdb` CLI built with TCP support | The default build cannot open `tcp://` endpoints ([aimdb#637](https://github.com/aimdb-dev/aimdb/issues/637)). |
+
+Reinstall the CLI with TCP support. `aimdb mcp` is the same binary, so
+your agent gains TCP access too:
+
+```sh
+cargo install --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli --features transport-tcp
+```
+
+### Flash the board and start the fleet
+
+```sh
+cd firmware
+cargo run          # flashes over the ST-LINK and prints delta=tcp://BOARD-IP:7001
+```
+
+Note the address from the last log line, stop `cargo run` with Ctrl+C (the
+board keeps running), and start the fleet from the repository root with
+that address. The hub connects to the board, so the board needs no
+configuration:
+
+```sh
+aimdb run --path . -- --delta BOARD-IP          # or TYF_DELTA=BOARD-IP
+```
+
+The status list gains a `delta` line, and the endpoint list a
+`delta=tcp://…` assignment to copy into your second shell.
+
+### What changes for you
+
+- `aimdb instance list` and the agent's discovery do not find the board.
+  They only scan local Unix sockets. Pass `$delta` explicitly, or give the
+  agent the printed address.
+- Inspect it like the other stations:
+
+  ```sh
+  aimdb --connect "$delta" record list         # power, power_reading v1
+  aimdb --connect "$hub" record get delta      # same sample ID, in milliwatts
+  aimdb watch instance "$alpha" "$beta" "$gamma" "$hub" "$delta" --timeout 60
+  ```
+
+- Delta is not a child process, so the operator commands do not apply to
+  it. Press the board's reset button or run
+  `probe-rs reset --chip STM32H563ZITx` to cause an outage. The hub keeps
+  delta's last value and resumes on its own, about 10 s after the board has
+  its DHCP lease again
+  ([aimdb#638](https://github.com/aimdb-dev/aimdb/issues/638)).
+- To upgrade delta, reflash it. The firmware comes in two versions built
+  from the same source:
+
+  ```sh
+  cd firmware
+  cargo run --features v2    # upgrade: power_reading@2 (milliwatts)
+  cargo run                  # roll back: power_reading@1 (watts)
+  ```
+
+  An instance watch reports delta unreachable, reachable, and
+  `schema_changed v1 → v2`, just like `upgrade alpha`. `aimdb --connect
+  "$delta" instance info` shows the running firmware's `power_reading`
+  version in its build information.
+
+### Without Ethernet
+
+The board also serves AimX over the ST-LINK USB serial port, so the hub can
+read it without a network:
+
+```sh
+aimdb run --path . -- --delta serial:///dev/cu.usbmodemXXXX   # Linux: /dev/ttyACM0
+```
+
+`aimdb serial list` shows the port. A serial line has one client, and here
+it is the hub, so the CLI and your agent cannot reach the board directly;
+the hub's `delta` record is what you inspect. After a board reset the hub
+resumes within about 2 s. To inspect the board itself over USB, stop the
+fleet and use `aimdb --connect "serial:///dev/cu.usbmodemXXXX?baud=115200"`.
+
 ## Data path and troubleshooting
 
 Each simulated station starts at its base reading and advances once per second with
@@ -224,7 +267,11 @@ The hub retains its last accepted sample while a station is offline or
 sends invalid, duplicate or older readings.
 
 If discovery fails, run the client on the same host and user account,
-check access to /tmp and recopy endpoints after a full restart. If watch
+check access to /tmp and recopy endpoints after a full restart. If
+`--connect tcp://…` reports that the scheme is not built in, reinstall the
+CLI with `--features transport-tcp`. If the board's endpoint does not
+answer, check its Ethernet link and DHCP lease, and the address in the
+flash log. If watch
 commands are missing, check which aimdb binary is on PATH. If a Git launch
 fails, verify Git credentials or run from a checkout.
 
@@ -262,6 +309,7 @@ cargo test --locked
 cargo test --locked --no-default-features
 cargo build --locked
 python3 tests/mcp.py
+# with a flashed board (see "Add a real board"):
 TYF_DELTA=BOARD-IP TYF_DELTA_REFLASH=1 TYF_DELTA_SERIAL=/dev/cu.usbmodemXXXX python3 tests/delta_board.py
 ```
 
