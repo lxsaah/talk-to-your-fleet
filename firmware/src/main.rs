@@ -75,7 +75,10 @@ async fn announce(stack: embassy_net::Stack<'static>) {
 async fn main(spawner: Spawner) {
     {
         use core::mem::MaybeUninit;
-        const HEAP_SIZE: usize = 64 * 1024;
+        // Each AimX session allocates a 14 KiB event queue when it opens. The
+        // serial session and SOCKETS TCP sessions need about 57 KiB of queues,
+        // so 64 KiB ran out on the third TCP client. The H563 has 640 KiB of RAM.
+        const HEAP_SIZE: usize = 128 * 1024;
         static mut HEAP: [MaybeUninit<u8>; HEAP_SIZE] = [MaybeUninit::uninit(); HEAP_SIZE];
         unsafe { ALLOCATOR.init(core::ptr::addr_of_mut!(HEAP) as usize, HEAP_SIZE) }
     }
