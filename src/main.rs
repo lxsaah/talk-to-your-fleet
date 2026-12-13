@@ -14,7 +14,7 @@ use std::io::Read;
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if let [flag, name, path, version, generation, address, delta] = args.as_slice() {
+    if let [flag, name, path, version, generation, address] = args.as_slice() {
         anyhow::ensure!(flag == "--node", "expected --node");
         anyhow::ensure!(
             matches!(std::fs::symlink_metadata(path), Err(e) if e.kind()==std::io::ErrorKind::NotFound),
@@ -27,8 +27,8 @@ async fn main() -> Result<()> {
         );
         if name == "hub" {
             watch_supervisor();
-            let ports = serde_json::from_str(address)?;
-            return hub::run(remote, ports, (delta != "-").then_some(delta.as_str())).await;
+            let (ports, delta) = serde_json::from_str(address)?;
+            return hub::run(remote, ports, delta).await;
         }
         let port = address.parse::<u16>()?;
         let listener = TokioNet::listen(&format!("127.0.0.1:{port}")).await?;

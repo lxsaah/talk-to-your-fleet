@@ -739,11 +739,11 @@ dependencies = [
  "aimdb-uds-connector",
  "anyhow",
  "fleet-contracts",
- "rand",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-serial",
 ]
 
 [[package]]

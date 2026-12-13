@@ -21,7 +21,7 @@ async fn station_serves_the_same_read_only_record_over_tcp_and_unix() {
         let mut child = command
             .args(["--node", "alpha"])
             .arg(&socket)
-            .args(["1", "1", "0", "-"])
+            .args(["1", "1", "0"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)

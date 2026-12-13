@@ -27,15 +27,11 @@ fn migration() {
 #[test]
 fn simulation_matches_both_versions_across_restarts() {
     use aimdb_data_contracts::Simulatable;
-    use fleet_contracts::simulation::PowerParams;
-    use rand::{rngs::SmallRng, SeedableRng};
-    let mut rng = SmallRng::seed_from_u64(42);
     let mut ids = std::collections::HashSet::new();
     for (generation, base_watts) in [420, 315, 280, 420].into_iter().enumerate() {
-        let params = PowerParams {
-            base_watts,
-            generation: generation as u32 + 1,
-        };
+        let (profile, mut rng) = simulation::power(base_watts, generation as u32 + 1);
+        assert_eq!(profile.interval_ms, 1000);
+        let params = profile.params;
         let mut old = None;
         let mut new = None;
         for (tick, delta) in [0, 2, 1, -1, -2, 0, 0].into_iter().enumerate() {

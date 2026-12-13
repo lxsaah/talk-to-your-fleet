@@ -30,9 +30,14 @@ use embassy_stm32::peripherals::ETH;
 use embassy_stm32::rng::Rng;
 use embassy_stm32::usart::{BufferedUart, Config as UartConfig};
 use embassy_stm32::{Config, bind_interrupts, eth, peripherals, rng, usart};
-use embassy_time::{Duration, Ticker};
-use fleet_contracts::{DELTA_BASE_WATTS, DELTA_PORT, GENERATION_LIMIT, simulate};
-use schema::{POWER, VERSION, reading};
+use fleet_contracts::{
+    DELTA_BASE_WATTS, DELTA_PORT, GENERATION_LIMIT, SchemaType,
+    simulation::{self, SimulatableRegistrarExt},
+};
+#[cfg(not(feature = "v2"))]
+use fleet_contracts::{POWER_V1 as POWER, PowerReadingV1 as Reading};
+#[cfg(feature = "v2")]
+use fleet_contracts::{POWER_V2 as POWER, PowerReadingV2 as Reading};
 use static_cell::StaticCell;
 use {defmt_rtt as _, panic_probe as _};
 
@@ -55,43 +60,6 @@ type Device =
 #[embassy_executor::task]
 async fn net_task(mut runner: embassy_net::Runner<'static, Device>) -> ! {
     runner.run().await
-}
-
-/// The contract this build declares. Both versions come from `fleet-contracts`;
-/// v2 converts with the same `Upgrade` step the hub uses.
-#[cfg(not(feature = "v2"))]
-mod schema {
-    use fleet_contracts::{Key, POWER_V1, PowerReadingV1};
-    pub const VERSION: u32 = 1;
-    pub const POWER: Key<PowerReadingV1> = POWER_V1;
-    pub fn reading(v: PowerReadingV1) -> Option<PowerReadingV1> {
-        Some(v)
-    }
-}
-#[cfg(feature = "v2")]
-mod schema {
-    use fleet_contracts::{Key, MigrationStep, POWER_V2, PowerReadingV1, PowerReadingV2, Upgrade};
-    pub const VERSION: u32 = 2;
-    pub const POWER: Key<PowerReadingV2> = POWER_V2;
-    pub fn reading(v: PowerReadingV1) -> Option<PowerReadingV2> {
-        Upgrade::up(v).ok()
-    }
-}
-
-#[embassy_executor::task]
-async fn station(db: &'static aimdb_core::AimDb, generation: u32, mut led: Output<'static>) {
-    let mut ticker = Ticker::every(Duration::from_secs(1));
-    for tick in 0..=u32::MAX {
-        let Some(value) = reading(simulate(DELTA_BASE_WATTS, generation, tick)) else {
-            warn!("reading out of range at tick {}", tick);
-            continue;
-        };
-        if let Err(e) = db.produce(POWER, value) {
-            warn!("produce failed: {}", Debug2Format(&e));
-        }
-        led.toggle();
-        ticker.next().await;
-    }
 }
 
 /// Logs the TCP endpoint once DHCP completes. Serial works without a network.
@@ -139,15 +107,15 @@ async fn main(spawner: Spawner) {
         config.rcc.voltage_scale = VoltageScale::Scale0;
     }
     let p = embassy_stm32::init(config);
-    let led = Output::new(p.PB0, Level::Low, Speed::Low);
+    let mut led = Output::new(p.PB0, Level::Low, Speed::Low);
 
     let mut rng = Rng::new(p.RNG, Irqs);
     let mut seed = [0; 8];
     rng.fill_bytes(&mut seed);
-    // A random boot generation keeps sample IDs distinct across resets.
+    // Pick a random boot ID outside the host stations' range.
     let mut generation = [0; 4];
     rng.fill_bytes(&mut generation);
-    let generation = (u32::from_le_bytes(generation) % GENERATION_LIMIT).max(1);
+    let generation = GENERATION_LIMIT + u32::from_le_bytes(generation) % GENERATION_LIMIT;
 
     // A fixed, locally administered MAC keeps the DHCP lease (and so the
     // endpoint) stable across resets. Change it for a second board on the LAN.
@@ -216,20 +184,25 @@ async fn main(spawner: Spawner) {
             SerialServer::new(EmbassyUart::new(uart_rx, uart_tx))
                 .security_policy(SecurityPolicy::read_only()),
         );
+    let (profile, rng) = simulation::power(DELTA_BASE_WATTS, generation);
     builder.configure(POWER, |reg| {
-        reg.buffer_sized::<1, 4>(EmbassyBufferType::SingleLatest)
-            .with_remote_access();
+        // One watcher per TCP connection, plus serial and the LED tap.
+        reg.buffer_sized::<1, { SOCKETS + 2 }>(EmbassyBufferType::SingleLatest)
+            .with_remote_access()
+            .simulate(profile, rng)
+            .tap(move |_, mut reader| async move {
+                while reader.recv().await.is_ok() {
+                    led.toggle();
+                }
+            });
     });
-    static DB: StaticCell<aimdb_core::AimDb> = StaticCell::new();
-    let (db, runner) = unwrap!(builder.build().await);
-    let db = DB.init(db);
-    spawner.spawn(unwrap!(station(db, generation, led)));
 
     info!(
         "delta: power_reading@{}, generation {}",
-        VERSION, generation
+        Reading::VERSION,
+        generation
     );
     info!("delta serves AimX on the ST-LINK serial port (115200 baud)");
     spawner.spawn(unwrap!(announce(stack)));
-    runner.run().await;
+    unwrap!(builder.run().await);
 }

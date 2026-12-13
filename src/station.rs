@@ -5,19 +5,15 @@ use aimdb_tcp_connector::TcpServer;
 use aimdb_tokio_adapter::net::TokioTcpListener;
 use aimdb_tokio_adapter::{TokioAdapter, TokioRecordRegistrarExt};
 use aimdb_uds_connector::UdsServer;
+#[cfg(feature = "sim")]
+use fleet_contracts::{
+    simulation::{self, SimulatableRegistrarExt},
+    BASE_WATTS, STATIONS,
+};
 use fleet_contracts::{PowerReadingV1, PowerReadingV2, POWER_V1, POWER_V2};
 use std::sync::Arc;
 #[cfg(not(feature = "sim"))]
-use {
-    crate::{contracts::Upgrade, sensor::PowerSensor},
-    aimdb_data_contracts::MigrationStep,
-};
-#[cfg(feature = "sim")]
-use {
-    aimdb_data_contracts::{SimProfile, SimulatableRegistrarExt},
-    fleet_contracts::{simulation::PowerParams, BASE_WATTS, STATIONS},
-    rand::{rngs::SmallRng, SeedableRng},
-};
+use {crate::sensor::PowerSensor, aimdb_data_contracts::MigrationStep, fleet_contracts::Upgrade};
 
 pub async fn run(
     name: &str,
@@ -37,14 +33,7 @@ pub async fn run(
         let Some(index) = STATIONS.iter().position(|s| *s == name) else {
             anyhow::bail!("unknown station")
         };
-        let profile = SimProfile {
-            interval_ms: 1000,
-            params: PowerParams {
-                base_watts: BASE_WATTS[index],
-                generation,
-            },
-        };
-        (profile, SmallRng::seed_from_u64(0))
+        simulation::power(BASE_WATTS[index], generation)
     };
     #[cfg(not(feature = "sim"))]
     let sensor = PowerSensor::open(name, generation).await?;

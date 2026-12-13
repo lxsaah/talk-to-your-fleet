@@ -20,15 +20,19 @@ pub const DELTA_BASE_WATTS: u32 = 350;
 /// Delta's AimX TCP port.
 pub const DELTA_PORT: u16 = 7001;
 /// Sample generations stay below 2^21, so `generation << 32 | tick` is exact
-/// in JSON clients (2^53).
-pub const GENERATION_LIMIT: u32 = 1 << 21;
+/// in JSON clients (2^53). Delta uses the upper half of the range.
+pub const GENERATION_LIMIT: u32 = 1 << 20;
 
 /// Every station's `power` record, as v1 or v2 depending on its schema.
 pub const POWER: &str = "power";
 pub const POWER_V1: Key<PowerReadingV1> = Key::new(POWER);
 pub const POWER_V2: Key<PowerReadingV2> = Key::new(POWER);
 /// The hub's normalized records, one per host station.
-pub const HUB: [Key<PowerReadingV2>; 3] = [Key::new("alpha"), Key::new("beta"), Key::new("gamma")];
+pub const HUB: [Key<PowerReadingV2>; 3] = [
+    Key::new(STATIONS[0]),
+    Key::new(STATIONS[1]),
+    Key::new(STATIONS[2]),
+];
 /// The hub's mirror of delta's `power` record.
 pub const DELTA: Key<PowerReadingV2> = Key::new("delta");
 
@@ -83,16 +87,6 @@ impl MigrationStep for Upgrade {
     }
 }
 
-/// The deterministic reading every station produces at `tick`: the base
-/// plus a repeating offset of 0, +2, +1, −1, −2, 0 watts.
-pub fn simulate(base_watts: u32, generation: u32, tick: u32) -> PowerReadingV1 {
-    const OFFSETS: [i32; 6] = [0, 2, 1, -1, -2, 0];
-    PowerReadingV1 {
-        sample: (u64::from(generation) << 32) | u64::from(tick),
-        watts: base_watts.saturating_add_signed(OFFSETS[tick as usize % 6]),
-    }
-}
-
 // AimX streams the record value. Both shapes reject unknown fields, so a
 // payload carrying both units cannot silently match the first variant.
 #[derive(Deserialize)]
@@ -114,7 +108,23 @@ impl PowerReadingV1 {
 #[cfg(feature = "sim")]
 pub mod simulation {
     use super::*;
-    use aimdb_data_contracts::Simulatable;
+    pub use aimdb_data_contracts::SimulatableRegistrarExt;
+    use aimdb_data_contracts::{SimProfile, Simulatable};
+    use rand::{rngs::SmallRng, SeedableRng};
+
+    pub fn power(base_watts: u32, generation: u32) -> (SimProfile<PowerParams>, SmallRng) {
+        (
+            SimProfile {
+                interval_ms: 1000,
+                params: PowerParams {
+                    base_watts,
+                    generation,
+                },
+            },
+            SmallRng::seed_from_u64(0),
+        )
+    }
+
     #[derive(Clone, Default)]
     pub struct PowerParams {
         pub base_watts: u32,
@@ -125,7 +135,11 @@ pub mod simulation {
         fn next(&self, previous: Option<u64>) -> PowerReadingV1 {
             // The high 32 bits identify this process, the low 32 count its readings.
             let tick = previous.map_or(0, |id| (id as u32).checked_add(1).expect("tick exhausted"));
-            simulate(self.base_watts, self.generation, tick)
+            const OFFSETS: [i32; 6] = [0, 2, 1, -1, -2, 0];
+            let watts = self
+                .base_watts
+                .saturating_add_signed(OFFSETS[tick as usize % 6]);
+            PowerReadingV1::new(self.generation, tick, watts)
         }
     }
 

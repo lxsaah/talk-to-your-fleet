@@ -41,7 +41,7 @@ semantics would need an explicit version signal.
 Use the station's declared `SchemaType` metadata to verify the version.
 This is what `watch_instance` compares across restarts.
 
-See the [AimDB usage guide](https://github.com/aimdb-dev/aimdb/blob/46e2f05c14545a2bb5c3a939ba8a60653603a05c/docs/aimdb-usage-guide.md)
+See the [AimDB usage guide](https://github.com/aimdb-dev/aimdb/blob/55fe6d0ad933692e2469e66eeffbd818b1268163/docs/aimdb-usage-guide.md)
 for the builder and migration patterns.
 
 ## Prerequisites
@@ -171,8 +171,18 @@ repeat the experiment. A reachable endpoint alone cannot prove freshness.
 This part is optional. It adds a fifth AimDB instance, a fourth station
 called delta, that runs on a microcontroller instead of your computer. Delta
 produces readings of about 350 W and declares `power_reading@1`, like Alpha
-and Gamma. All stations, the board included, use the same contract types
-from `contracts/`, so the hub treats delta like any other station.
+and Gamma.
+
+[Delta's firmware](firmware/src/main.rs) runs on real hardware with a
+simulated meter. It enables `fleet-contracts/sim` and uses the same
+`.simulate(profile, rng)` as the host. A `.tap()` toggles the LED on
+each reading. The read-only `TcpServer` and `SerialServer` expose that
+one record. At the hub, both transports feed the same `.link_from()`
+and migration step as the host stations.
+
+The firmware's `v2` feature selects the typed key and schema. To check
+both builds without flashing, run `cargo build --locked` and
+`cargo build --locked --features v2` from `firmware/`.
 
 ```text
 STM32 (delta) ──AimX over Ethernet or USB serial──▶ Hub (delta, milliwatts)
@@ -268,10 +278,14 @@ fleet and use `aimdb --connect "serial:///dev/cu.usbmodemXXXX?baud=115200"`.
 
 Each simulated station starts at its base reading and advances once per second with
 a repeating offset of 0, +2, +1, −1, −2, 0 watts. Sample IDs combine a
-fleet-wide process generation with a 32-bit tick. Compare identical IDs
-because sequential reads can straddle a tick.
+generation with a 32-bit tick. The supervisor assigns increasing generations
+to host stations. Delta picks a random 20-bit boot ID in a separate range.
+The hub accepts a lower boot ID after a reset and rejects duplicate or
+older ticks within a boot. If two consecutive boots pick the same ID,
+the hub waits until the tick passes the last accepted one. Compare
+identical IDs because sequential reads can straddle a tick.
 
-Each station binds a loopback port chosen by the OS and waits for the hub
+Each host station binds a loopback port chosen by the OS and waits for the hub
 before publishing. Restarts reuse the port. If another process claims a
 stopped station's port, restart the fleet to allocate fresh ports. Use a
 trusted local machine because these read-only connections are unauthenticated.
@@ -289,7 +303,7 @@ fails, verify Git credentials or run from a checkout.
 
 ## Switch to an external meter
 
-Cargo selects one source at compile time. The default `sim` feature enables
+For the host stations, Cargo selects one source at compile time. The default `sim` feature enables
 AimDB's `simulatable` feature and the optional `rand` dependency. Building
 without default features replaces `.simulate()` with `.source()` and omits
 both simulation dependencies. The hub, contracts and operator commands stay
@@ -326,7 +340,7 @@ TYF_DELTA=BOARD-IP TYF_DELTA_REFLASH=1 TYF_DELTA_SERIAL=/dev/cu.usbmodemXXXX pyt
 ```
 
 `tests/delta.rs` checks the hub's delta mirror against a host stand-in for
-the board. `tests/delta_board.py` needs the flashed board and a TCP-enabled
+the board over TCP and a virtual serial port. `tests/delta_board.py` needs the flashed board and a TCP-enabled
 `aimdb`. It checks delta over MCP, a reset seen by `watch_instance`, sample
 correlation at the hub, a v1 → v2 → v1 reflash, and the serial keepalive
 recovery.

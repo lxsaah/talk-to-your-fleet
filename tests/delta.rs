@@ -1,10 +1,14 @@
-//! The hub mirrors the board's `power` record over AimX/TCP and normalizes it.
+//! The hub mirrors the board's `power` record over TCP or serial and normalizes it.
 //! A host AimDB instance stands in for the STM32 board, so this runs without hardware.
 
 use aimdb_client::AimxConnection;
 use aimdb_core::{buffer::BufferCfg, remote::SecurityPolicy, AimDbBuilder};
+use aimdb_serial_connector::SerialServer;
 use aimdb_tcp_connector::TcpServer;
-use aimdb_tokio_adapter::{net::TokioNet, TokioAdapter, TokioRecordRegistrarExt};
+use aimdb_tokio_adapter::{
+    net::{TokioByteStream, TokioNet},
+    TokioAdapter, TokioRecordRegistrarExt,
+};
 use fleet_contracts::{PowerReadingV1, POWER_V1 as POWER};
 use serde_json::json;
 use std::{process::Stdio, sync::Arc, time::Duration};
@@ -13,15 +17,33 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+use tokio_serial::{SerialPort, SerialStream};
+
+fn board() -> AimDbBuilder {
+    AimDbBuilder::new()
+        .runtime(Arc::new(TokioAdapter))
+        .instance_name("delta")
+}
+
 #[tokio::test]
-async fn hub_mirrors_and_migrates_the_board() {
+async fn mirrors_delta_over_tcp() {
+    let listener = TokioNet::listen("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("tcp://{}", listener.local_addr().unwrap());
+    let server = TcpServer::new(listener).security_policy(SecurityPolicy::read_only());
+    check_mirror(board().with_connector(server), endpoint).await;
+}
+
+#[tokio::test]
+async fn mirrors_delta_over_serial() {
+    let (port, peer) = SerialStream::pair().unwrap();
+    let endpoint = format!("serial://{}", peer.name().unwrap());
+    let server =
+        SerialServer::new(TokioByteStream(port)).security_policy(SecurityPolicy::read_only());
+    check_mirror(board().with_connector(server), endpoint).await;
+}
+
+async fn check_mirror(mut builder: AimDbBuilder, endpoint: String) {
     timeout(Duration::from_secs(20), async {
-        let listener = TokioNet::listen("127.0.0.1:0").await.unwrap();
-        let board = listener.local_addr().unwrap();
-        let mut builder = AimDbBuilder::new()
-            .runtime(Arc::new(TokioAdapter))
-            .instance_name("delta")
-            .with_connector(TcpServer::new(listener).security_policy(SecurityPolicy::read_only()));
         builder.configure(POWER, |reg| {
             reg.buffer(BufferCfg::SingleLatest).with_remote_access();
         });
@@ -41,7 +63,7 @@ async fn hub_mirrors_and_migrates_the_board() {
         let mut hub = Command::new(env!("CARGO_BIN_EXE_talk-to-your-fleet"))
             .args(["--node", "hub"])
             .arg(&socket)
-            .args(["2", "0", "[0,0,0]", &format!("tcp://{board}")])
+            .args(["2", "0", &json!([[0, 0, 0], endpoint]).to_string()])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)
@@ -72,6 +94,10 @@ async fn hub_mirrors_and_migrates_the_board() {
             .find(|r| r.record_key == "delta")
             .unwrap();
         assert_eq!(delta.schema_version, Some(2));
+        assert!(conn
+            .set_record("delta", json!({"sample": 50, "milliwatts": 1}))
+            .await
+            .is_err());
 
         // Live updates follow the snapshot.
         db.produce(

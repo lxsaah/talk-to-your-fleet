@@ -38,7 +38,7 @@ impl Member {
             generation: 0,
         })
     }
-    fn spawn(&mut self, address: &str, delta: &str) -> Result<()> {
+    fn spawn(&mut self, address: &str) -> Result<()> {
         let output = if self.name != "hub" {
             Stdio::piped()
         } else {
@@ -51,7 +51,6 @@ impl Member {
                 &self.version.to_string(),
                 &self.generation.to_string(),
                 address,
-                delta,
             ])
             .stdin(Stdio::piped())
             .stdout(output)
@@ -120,7 +119,7 @@ async fn bind_station(station: &mut Member, generation: &mut u32) -> Result<()> 
         .filter(|n| *n < GENERATION_LIMIT)
         .context("sample generations exhausted")?;
     station.generation = *generation;
-    station.spawn(&station.port.to_string(), "-")?;
+    station.spawn(&station.port.to_string())?;
     let stdout = station
         .child
         .as_mut()
@@ -156,20 +155,21 @@ async fn start(station: &mut Member, hub: &mut Member, generation: &mut u32) -> 
 /// Ethernet, `serial:///dev/DEVICE[?baud=N]` for the ST-LINK USB serial port.
 pub fn delta_endpoint(value: &str) -> Result<String> {
     let value = value.trim();
-    if let Some(device) = value.strip_prefix("serial://") {
-        let (path, baud) = match device.split_once("?baud=") {
-            Some((path, baud)) => (path, baud.parse::<u32>().context("invalid baud")?),
-            None => (device, 115_200),
-        };
-        anyhow::ensure!(path.starts_with('/'), "expected serial:///dev/DEVICE");
-        return Ok(format!("serial://{path}?baud={baud}"));
+    if value.starts_with("serial://") {
+        let endpoint = aimdb_client::parse_endpoint(value)?;
+        anyhow::ensure!(
+            endpoint.target.starts_with('/'),
+            "expected serial:///dev/DEVICE"
+        );
+        return Ok(value.to_owned());
     }
-    let value = value.trim_start_matches("tcp://");
-    let (host, port) = match value.rsplit_once(':') {
-        Some((host, port)) => (host, port.parse::<u16>().context("invalid delta port")?),
-        None => (value, DELTA_PORT),
-    };
-    anyhow::ensure!(!host.is_empty(), "missing delta host");
+    let target = value.strip_prefix("tcp://").unwrap_or(value);
+    anyhow::ensure!(!target.contains("://"), "expected TCP or serial endpoint");
+    let (host, port) = aimdb_core::session::split_host_port(target, DELTA_PORT)
+        .map_err(|e| anyhow::anyhow!("invalid delta endpoint: {e}"))?;
+    if host.contains(':') {
+        return Ok(format!("tcp://[{host}]:{port}"));
+    }
     Ok(format!("tcp://{host}:{port}"))
 }
 
@@ -194,7 +194,7 @@ async fn delta_status(endpoint: &str, hub: &Member) -> String {
         }
         let conn = AimxConnection::connect(endpoint).await.ok()?;
         let records = conn.list_records().await.ok()?;
-        let power = records.iter().find(|r| r.record_key == "power")?;
+        let power = records.iter().find(|r| r.record_key == POWER)?;
         Some(format!(
             "delta  Online  power_reading@{} (STM32)",
             power.schema_version?
@@ -237,10 +237,7 @@ pub async fn run(delta: Option<String>) -> Result<()> {
         stations.push(station);
     }
     let ports: Vec<_> = stations.iter().map(|s| s.port).collect();
-    hub.spawn(
-        &serde_json::to_string(&ports)?,
-        delta.as_deref().unwrap_or("-"),
-    )?;
+    hub.spawn(&serde_json::to_string(&(ports, &delta))?)?;
     hub.ready(None).await?;
     for station in &mut stations {
         start(station, &mut hub, &mut generation).await?;
@@ -340,6 +337,34 @@ Commands: upgrade|downgrade|stop|start <station>, status, quit"#
                 }
             }
             _ => println!("Use upgrade|downgrade|stop|start <station>, status or quit"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delta_accepts_host_shorthand_and_aimx_endpoints() {
+        assert_eq!(delta_endpoint("board").unwrap(), "tcp://board:7001");
+        for url in [
+            "tcp://board:7002",
+            "tcp://[::1]:7001",
+            "serial:///dev/ttyACM0",
+            "serial:///dev/ttyACM0?baud=9600",
+        ] {
+            assert_eq!(delta_endpoint(url).unwrap(), url);
+        }
+        for invalid in [
+            "",
+            "tcp://:80",
+            "board:bad",
+            "serial://relative",
+            "serial:///dev/a?baud=bad",
+            "udp://board",
+        ] {
+            assert!(delta_endpoint(invalid).is_err(), "{invalid}");
         }
     }
 }

@@ -16,7 +16,7 @@ aimdb-core = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a
 aimdb-embassy-adapter = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["embassy-runtime", "defmt", "net", "connector-io"] }
 aimdb-serial-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["connector", "defmt"] }
 aimdb-tcp-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["connector", "defmt"] }
-fleet-contracts = { path = "../contracts" }
+fleet-contracts = { path = "../contracts", features = ["sim"] }
 aimdb-build-info = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c" }
 
 embassy-stm32 = { version = "0.6.0", features = ["defmt", "stm32h563zi", "memory-x", "time-driver-any", "exti", "unstable-pac"] }
