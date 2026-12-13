@@ -49,11 +49,11 @@ for the builder and migration patterns.
 - **Linux or macOS.** All four instances run on one host.
 - **Git**, to fetch this repository and the pinned AimDB crates on the
   first build.
-- **Rust 1.98 or newer**, installed with [rustup](https://rustup.rs), plus
+- **The Rust toolchain**, installed with [rustup](https://rustup.rs), plus
   the native linker of your platform (Xcode Command Line Tools on macOS,
-  `build-essential` or equivalent on Linux). The pinned AimDB revision
-  does not build with older compilers. If `rustc --version` shows an older
-  version, run `rustup update stable`.
+  `build-essential` or equivalent on Linux). `rust-toolchain.toml` pins
+  Rust 1.98, which the pinned AimDB revision needs; rustup installs it on
+  the first build, whatever your default toolchain is.
 - **The AimDB CLI** from the same revision as the Rust dependencies. It
   provides `aimdb run`, the inspection commands and `aimdb mcp`:
 
