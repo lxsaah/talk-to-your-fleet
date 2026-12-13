@@ -251,8 +251,10 @@ pub async fn run(delta: Option<String>) -> Result<()> {
     for m in stations.iter().chain([&hub]) {
         println!("{}=unix://{}", m.name, m.link.display())
     }
+    // Over serial the hub holds the line, so the board has no endpoint to watch.
+    let delta_tcp = delta.as_deref().is_some_and(|e| e.starts_with("tcp://"));
     match &delta {
-        Some(endpoint) if endpoint.starts_with("tcp://") => println!("delta={endpoint}"),
+        Some(endpoint) if delta_tcp => println!("delta={endpoint}"),
         Some(endpoint) => {
             println!("# delta: the hub holds {endpoint}; inspect the board over its TCP endpoint")
         }
@@ -263,9 +265,10 @@ pub async fn run(delta: Option<String>) -> Result<()> {
 aimdb --connect "$alpha" record list
 aimdb --connect "$alpha" record get power
 aimdb --connect "$hub" record get alpha
-aimdb watch instance "$alpha" "$beta" "$gamma" "$hub" --timeout 60
+aimdb watch instance "$alpha" "$beta" "$gamma" "$hub"{} --timeout 60
 MCP server: aimdb mcp
-Commands: upgrade|downgrade|stop|start <station>, status, quit"#
+Commands: upgrade|downgrade|stop|start <station>, status, quit"#,
+        if delta_tcp { r#" "$delta""# } else { "" }
     );
     let (tx, mut rx) = mpsc::channel(16);
     std::thread::spawn(move || {

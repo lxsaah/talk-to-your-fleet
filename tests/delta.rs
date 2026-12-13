@@ -33,6 +33,9 @@ async fn mirrors_delta_over_tcp() {
     check_mirror(board().with_connector(server), endpoint).await;
 }
 
+// macOS cannot set a baud rate on a pseudo-terminal (ENOTTY), so the hub
+// cannot open the virtual port there. The board test covers real serial.
+#[cfg_attr(target_os = "macos", ignore = "macOS ptys reject baud-rate changes")]
 #[tokio::test]
 async fn mirrors_delta_over_serial() {
     let (port, peer) = SerialStream::pair().unwrap();
