@@ -1,4 +1,4 @@
-use aimdb_data_contracts::{Key, MigrationError, MigrationStep, SchemaType, Simulatable};
+use aimdb_data_contracts::{Key, MigrationError, MigrationStep, SchemaType};
 use serde::{Deserialize, Serialize};
 
 pub const STATIONS: [&str; 3] = ["alpha", "beta", "gamma"];
@@ -64,47 +64,62 @@ pub enum IncomingPowerReading {
     Milliwatts(PowerReadingV2),
 }
 
-#[derive(Clone, Default)]
-pub struct PowerParams {
-    pub base_watts: u32,
-    pub generation: u32,
-}
-
-impl PowerParams {
-    fn next(&self, previous: Option<u64>) -> PowerReadingV1 {
-        // The high 32 bits identify this process, the low 32 count its readings.
-        let tick = previous.map_or(0, |id| (id as u32).checked_add(1).expect("tick exhausted"));
-        const OFFSETS: [i32; 6] = [0, 2, 1, -1, -2, 0];
-        let offset = OFFSETS[tick as usize % OFFSETS.len()];
-        PowerReadingV1 {
-            sample: (u64::from(self.generation) << 32) | u64::from(tick),
-            watts: self.base_watts.saturating_add_signed(offset),
+impl PowerReadingV1 {
+    pub fn new(generation: u32, tick: u32, watts: u32) -> Self {
+        Self {
+            sample: (u64::from(generation) << 32) | u64::from(tick),
+            watts,
         }
     }
 }
 
-impl Simulatable for PowerReadingV1 {
-    type Params = PowerParams;
-    fn simulate<R: rand::Rng>(
-        params: &PowerParams,
-        previous: Option<&Self>,
-        _: &mut R,
-        _: u64,
-    ) -> Self {
-        params.next(previous.map(|v| v.sample))
+#[cfg(feature = "sim")]
+pub mod simulation {
+    use super::*;
+    use aimdb_data_contracts::Simulatable;
+    #[derive(Clone, Default)]
+    pub struct PowerParams {
+        pub base_watts: u32,
+        pub generation: u32,
     }
-}
 
-impl Simulatable for PowerReadingV2 {
-    type Params = PowerParams;
-    fn simulate<R: rand::Rng>(
-        params: &PowerParams,
-        previous: Option<&Self>,
-        _: &mut R,
-        _: u64,
-    ) -> Self {
-        WattsToMilliwatts::up(params.next(previous.map(|v| v.sample)))
-            .expect("simulated watts fit in milliwatts")
+    impl PowerParams {
+        fn next(&self, previous: Option<u64>) -> PowerReadingV1 {
+            // The high 32 bits identify this process, the low 32 count its readings.
+            let tick = previous.map_or(0, |id| (id as u32).checked_add(1).expect("tick exhausted"));
+            const OFFSETS: [i32; 6] = [0, 2, 1, -1, -2, 0];
+            let offset = OFFSETS[tick as usize % OFFSETS.len()];
+            PowerReadingV1::new(
+                self.generation,
+                tick,
+                self.base_watts.saturating_add_signed(offset),
+            )
+        }
+    }
+
+    impl Simulatable for PowerReadingV1 {
+        type Params = PowerParams;
+        fn simulate<R: rand::Rng>(
+            params: &PowerParams,
+            previous: Option<&Self>,
+            _: &mut R,
+            _: u64,
+        ) -> Self {
+            params.next(previous.map(|v| v.sample))
+        }
+    }
+
+    impl Simulatable for PowerReadingV2 {
+        type Params = PowerParams;
+        fn simulate<R: rand::Rng>(
+            params: &PowerParams,
+            previous: Option<&Self>,
+            _: &mut R,
+            _: u64,
+        ) -> Self {
+            WattsToMilliwatts::up(params.next(previous.map(|v| v.sample)))
+                .expect("simulated watts fit in milliwatts")
+        }
     }
 }
 
@@ -134,8 +149,11 @@ mod tests {
         assert!(WattsToMilliwatts::down(PowerReadingV2 { milliwatts: 1, ..w }).is_err());
     }
 
+    #[cfg(feature = "sim")]
     #[test]
     fn simulation_matches_both_versions_across_restarts() {
+        use super::simulation::PowerParams;
+        use aimdb_data_contracts::Simulatable;
         use rand::{rngs::SmallRng, SeedableRng};
         let mut rng = SmallRng::seed_from_u64(42);
         let mut ids = std::collections::HashSet::new();

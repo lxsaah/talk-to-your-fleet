@@ -1,6 +1,8 @@
 mod contracts;
 mod fleet;
 mod hub;
+#[cfg(not(feature = "sim"))]
+mod sensor;
 mod station;
 
 use aimdb_core::remote::{AimxConfig, SecurityPolicy};

@@ -18,7 +18,7 @@ CLI or MCP client → aimdb → four read-only AimX Unix sockets
 ## Follow a reading through AimDB
 
 Start with [the station](src/station.rs). Its builder configures one typed
-`power` record. AimDB's `.simulate(profile, rng)` publishes a sample every
+`power` record. With the default `sim` feature, `.simulate(profile, rng)` publishes a sample every
 second. The `SimProfile` supplies the interval, base power and process generation.
 Both reading types implement `Simulatable` and share the same sequence.
 They use the previous sample ID to advance, so the readings stay reproducible
@@ -136,7 +136,7 @@ repeat the experiment. A reachable endpoint alone cannot prove freshness.
 
 ## Data path and troubleshooting
 
-Each station starts at its base reading and advances once per second with
+Each simulated station starts at its base reading and advances once per second with
 a repeating offset of 0, +2, +1, −1, −2, 0 watts. Sample IDs combine a
 fleet-wide process generation with a 32-bit tick. Compare identical IDs
 because sequential reads can straddle a tick.
@@ -153,10 +153,38 @@ check access to /tmp and recopy endpoints after a full restart. If watch
 commands are missing, check which aimdb binary is on PATH. If a Git launch
 fails, verify Git credentials or run from a checkout.
 
+## Switch to an external meter
+
+Cargo selects one source at compile time. The default `sim` feature enables
+AimDB's `simulatable` feature and the optional `rand` dependency. Building
+without default features replaces `.simulate()` with `.source()` and omits
+both simulation dependencies. The hub, contracts and operator commands stay
+the same.
+
+The [file input](src/sensor.rs) works with a meter driver that exports one
+current whole-watt reading per station. To try it from a checkout with test
+values, run these commands in the same shell.
+
+```sh
+export TYF_SENSOR_DIR="$(mktemp -d)"
+echo 420 > "$TYF_SENSOR_DIR/alpha.watts"
+echo 315 > "$TYF_SENSOR_DIR/beta.watts"
+echo 280 > "$TYF_SENSOR_DIR/gamma.watts"
+cargo run --no-default-features
+```
+
+For live data, point `TYF_SENSOR_DIR` at the driver's directory. Each file
+must exist at startup. Use nonnegative whole watts up to 4,294,967 so the
+value also fits in milliwatts. Each station polls once per second and
+converts to its selected schema. An unreadable or malformed file skips a
+poll. An unchanged valid file still produces a new sample ID, so IDs
+measure successful polls and cannot prove that the driver updated the file.
+
 ## Tests
 
 ```sh
 cargo test --locked
+cargo test --locked --no-default-features
 cargo build --locked
 python3 tests/mcp.py
 ```
