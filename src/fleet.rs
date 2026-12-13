@@ -1,6 +1,6 @@
-use crate::contracts::{POWER, STATIONS};
 use aimdb_client::AimxConnection;
 use anyhow::{bail, Context, Result};
+use fleet_contracts::{DELTA_PORT, GENERATION_LIMIT, POWER, STATIONS};
 use std::os::unix::fs::PermissionsExt;
 use std::{
     fs,
@@ -116,7 +116,7 @@ async fn bind_station(station: &mut Member, generation: &mut u32) -> Result<()> 
     // Keep generation + tick in the exact integer range of JSON clients.
     *generation = generation
         .checked_add(1)
-        .filter(|n| *n < 1 << 21)
+        .filter(|n| *n < GENERATION_LIMIT)
         .context("sample generations exhausted")?;
     station.generation = *generation;
     station.spawn(&station.port.to_string())?;
@@ -151,7 +151,79 @@ async fn start(station: &mut Member, hub: &mut Member, generation: &mut u32) -> 
     hub.ready(Some((station.name, station.generation))).await
 }
 
-pub async fn run() -> Result<()> {
+/// Normalizes the board's endpoint: `HOST[:PORT]` or `tcp://HOST[:PORT]` for
+/// Ethernet, `serial:///dev/DEVICE[?baud=N]` for the ST-LINK USB serial port.
+pub fn delta_endpoint(value: &str) -> Result<String> {
+    let value = value.trim();
+    if value.starts_with("serial://") {
+        let endpoint = aimdb_client::parse_endpoint(value)?;
+        anyhow::ensure!(
+            endpoint.target.starts_with('/'),
+            "expected serial:///dev/DEVICE"
+        );
+        return Ok(value.to_owned());
+    }
+    let target = value.strip_prefix("tcp://").unwrap_or(value);
+    anyhow::ensure!(!target.contains("://"), "expected TCP or serial endpoint");
+    let (host, port) = aimdb_core::session::split_host_port(target, DELTA_PORT)
+        .map_err(|e| anyhow::anyhow!("invalid delta endpoint: {e}"))?;
+    if host.contains(':') {
+        return Ok(format!("tcp://[{host}]:{port}"));
+    }
+    Ok(format!("tcp://{host}:{port}"))
+}
+
+/// One status line for delta.
+///
+/// Over TCP the supervisor asks the board for its declared schema. A serial
+/// line has one client, the hub, so the line reports what the hub mirrors.
+async fn delta_status(endpoint: &str, hub: &Member) -> String {
+    let result = timeout(Duration::from_secs(2), async {
+        if endpoint.starts_with("serial://") {
+            let conn = AimxConnection::connect(hub.link.to_str().unwrap())
+                .await
+                .ok()?;
+            // The mirror holds its last value through an outage: an advancing
+            // sample is what shows the board is alive.
+            let sample = |v: serde_json::Value| v["sample"].as_u64();
+            let before = sample(conn.get_record("delta").await.ok()?.value)?;
+            sleep(Duration::from_millis(1_100)).await;
+            let after = sample(conn.get_record("delta").await.ok()?.value)?;
+            return (after != before)
+                .then(|| format!("delta  Online  via hub over serial, sample {after}"));
+        }
+        let conn = AimxConnection::connect(endpoint).await.ok()?;
+        let records = conn.list_records().await.ok()?;
+        let power = records.iter().find(|r| r.record_key == POWER)?;
+        Some(format!(
+            "delta  Online  power_reading@{} (STM32)",
+            power.schema_version?
+        ))
+    })
+    .await;
+    result
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| format!("delta  Offline or silent (STM32 at {endpoint})"))
+}
+
+/// Waits for the hub to mirror a first reading from the board.
+async fn delta_ready(hub: &Member) -> bool {
+    timeout(Duration::from_secs(15), async {
+        loop {
+            if let Ok(conn) = AimxConnection::connect(hub.link.to_str().unwrap()).await {
+                if conn.get_record("delta").await.is_ok() {
+                    return;
+                }
+            }
+            sleep(Duration::from_millis(250)).await;
+        }
+    })
+    .await
+    .is_ok()
+}
+
+pub async fn run(delta: Option<String>) -> Result<()> {
     let dir = tempfile::Builder::new()
         .prefix("tyf-")
         .permissions(fs::Permissions::from_mode(0o700))
@@ -165,14 +237,26 @@ pub async fn run() -> Result<()> {
         stations.push(station);
     }
     let ports: Vec<_> = stations.iter().map(|s| s.port).collect();
-    hub.spawn(&serde_json::to_string(&ports)?)?;
+    hub.spawn(&serde_json::to_string(&(ports, &delta))?)?;
     hub.ready(None).await?;
     for station in &mut stations {
         start(station, &mut hub, &mut generation).await?;
     }
+    if let Some(endpoint) = &delta {
+        if !delta_ready(&hub).await {
+            println!("Delta is not reachable at {endpoint} yet. The hub keeps retrying.");
+        }
+    }
     println!("Talk to Your Fleet\n");
     for m in stations.iter().chain([&hub]) {
         println!("{}=unix://{}", m.name, m.link.display())
+    }
+    match &delta {
+        Some(endpoint) if endpoint.starts_with("tcp://") => println!("delta={endpoint}"),
+        Some(endpoint) => {
+            println!("# delta: the hub holds {endpoint}; inspect the board over its TCP endpoint")
+        }
+        None => (),
     }
     println!(
         r#"aimdb instance list
@@ -205,6 +289,9 @@ Commands: upgrade|downgrade|stop|start <station>, status, quit"#
                 m.version
             );
         }
+        if let Some(endpoint) = &delta {
+            println!("{}", delta_status(endpoint, &hub).await);
+        }
         print!("fleet > ");
         std::io::stdout().flush()?;
         let line = loop {
@@ -223,6 +310,10 @@ Commands: upgrade|downgrade|stop|start <station>, status, quit"#
             ["status"] | [] => continue,
             [action, name] if matches!(*action, "stop" | "start" | "upgrade" | "downgrade") => {
                 let Some(m) = stations.iter_mut().find(|m| m.name == *name) else {
+                    if *name == "delta" {
+                        println!("Delta runs on the board. Reset or reflash it there.");
+                        continue;
+                    }
                     println!("Expected alpha, beta or gamma");
                     continue;
                 };
@@ -246,6 +337,34 @@ Commands: upgrade|downgrade|stop|start <station>, status, quit"#
                 }
             }
             _ => println!("Use upgrade|downgrade|stop|start <station>, status or quit"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delta_accepts_host_shorthand_and_aimx_endpoints() {
+        assert_eq!(delta_endpoint("board").unwrap(), "tcp://board:7001");
+        for url in [
+            "tcp://board:7002",
+            "tcp://[::1]:7001",
+            "serial:///dev/ttyACM0",
+            "serial:///dev/ttyACM0?baud=9600",
+        ] {
+            assert_eq!(delta_endpoint(url).unwrap(), url);
+        }
+        for invalid in [
+            "",
+            "tcp://:80",
+            "board:bad",
+            "serial://relative",
+            "serial:///dev/a?baud=bad",
+            "udp://board",
+        ] {
+            assert!(delta_endpoint(invalid).is_err(), "{invalid}");
         }
     }
 }

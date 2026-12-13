@@ -1,0 +1,52 @@
+[package]
+name = "talk-to-your-fleet-delta"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "Delta: a power station on an STM32H563ZI Nucleo serving AimX over Ethernet"
+
+[features]
+# The default build declares power_reading@1. `--features v2` builds the
+# upgraded firmware, which declares power_reading@2 (milliwatts).
+v2 = []
+
+[dependencies]
+aimdb-core = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["alloc", "remote", "defmt"] }
+aimdb-embassy-adapter = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["embassy-runtime", "defmt", "net", "connector-io"] }
+aimdb-serial-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["connector", "defmt"] }
+aimdb-tcp-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["connector", "defmt"] }
+fleet-contracts = { path = "../contracts", features = ["sim"] }
+aimdb-build-info = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c" }
+
+embassy-stm32 = { version = "0.6.0", features = ["defmt", "stm32h563zi", "memory-x", "time-driver-any", "exti", "unstable-pac"] }
+embassy-sync = { version = "0.8.0", features = ["defmt"] }
+embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread", "defmt"] }
+embassy-time = { version = "0.5.1", features = ["defmt", "defmt-timestamp-uptime", "tick-hz-32_768", "generic-queue-16"] }
+embassy-net = { version = "0.9.0", features = ["defmt", "tcp", "dhcpv4", "medium-ethernet", "proto-ipv4"] }
+
+defmt = "1.0.1"
+defmt-rtt = "1.0.0"
+panic-probe = { version = "1.0.0", features = ["print-defmt"] }
+cortex-m = { version = "0.7.6", features = ["inline-asm", "critical-section-single-core"] }
+cortex-m-rt = "0.7.0"
+static_cell = "2"
+embedded-alloc = { version = "0.7", features = ["llff"] }
+
+[build-dependencies]
+aimdb-build-info = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["build"] }
+
+# The AimDB Embassy adapter needs unreleased embassy-sync APIs. These patches
+# match the pinned AimDB revision.
+[patch.crates-io]
+embassy-sync = { git = "https://github.com/embassy-rs/embassy", rev = "03c826f2544220cb44b2dec05f5d636a80d39382" }
+embassy-net-driver = { git = "https://github.com/embassy-rs/embassy", rev = "03c826f2544220cb44b2dec05f5d636a80d39382" }
+
+[profile.dev]
+debug = 2
+opt-level = "s"
+
+[profile.release]
+debug = 2
+lto = true
+opt-level = "s"

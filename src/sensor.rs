@@ -1,6 +1,6 @@
 //! File-backed input for a meter or sensor driver exporting whole watts.
-use crate::contracts::{PowerReadingV1, STATIONS};
 use anyhow::{Context, Result};
+use fleet_contracts::{PowerReadingV1, STATIONS};
 use std::{path::PathBuf, time::Duration};
 
 pub struct PowerSensor {

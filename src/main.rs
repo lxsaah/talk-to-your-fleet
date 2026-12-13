@@ -1,4 +1,3 @@
-mod contracts;
 mod fleet;
 mod hub;
 #[cfg(not(feature = "sim"))]
@@ -28,8 +27,8 @@ async fn main() -> Result<()> {
         );
         if name == "hub" {
             watch_supervisor();
-            let ports = serde_json::from_str(address)?;
-            return hub::run(remote, ports).await;
+            let (ports, delta) = serde_json::from_str(address)?;
+            return hub::run(remote, ports, delta).await;
         }
         let port = address.parse::<u16>()?;
         let listener = TokioNet::listen(&format!("127.0.0.1:{port}")).await?;
@@ -49,10 +48,16 @@ async fn main() -> Result<()> {
         )
         .await;
     }
-    anyhow::ensure!(args.is_empty(), "run without arguments");
+    // `--delta HOST[:PORT]` (or TYF_DELTA) adds the STM32 board as a fourth station.
+    let delta = match args.as_slice() {
+        [] => std::env::var("TYF_DELTA").ok().filter(|v| !v.is_empty()),
+        [flag, host] if flag == "--delta" => Some(host.clone()),
+        _ => anyhow::bail!("usage: talk-to-your-fleet [--delta HOST[:PORT]]"),
+    };
+    let delta = delta.map(|d| fleet::delta_endpoint(&d)).transpose()?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     tokio::select! {
-        result = fleet::run() => result,
+        result = fleet::run(delta) => result,
         result = tokio::signal::ctrl_c() => Ok(result?),
         _ = terminate.recv() => Ok(())
     }

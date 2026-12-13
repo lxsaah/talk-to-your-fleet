@@ -1,0 +1,15 @@
+[package]
+name = "fleet-contracts"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "The power_reading contracts every fleet station and the hub share, host and STM32 alike"
+
+[features]
+sim = ["aimdb-data-contracts/simulatable", "dep:rand"]
+
+[dependencies]
+rand = { version = "0.10.1", default-features = false, optional = true }
+serde = { version = "1", default-features = false, features = ["derive"] }
+aimdb-data-contracts = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["alloc", "migratable"] }
