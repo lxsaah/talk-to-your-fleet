@@ -1,4 +1,4 @@
-use crate::contracts::STATIONS;
+use crate::contracts::{POWER, STATIONS};
 use aimdb_client::AimxConnection;
 use anyhow::{bail, Context, Result};
 use std::os::unix::fs::PermissionsExt;
@@ -114,7 +114,7 @@ async fn start(
         .filter(|n| *n < 1 << 21)
         .context("sample generations exhausted")?;
     station.spawn(*generation, address)?;
-    station.ready(Some(("power", *generation))).await?;
+    station.ready(Some((POWER, *generation))).await?;
     hub.ready(Some((station.name, *generation))).await
 }
 

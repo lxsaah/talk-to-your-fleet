@@ -15,6 +15,26 @@ Alpha (420 W)   Beta (315000 mW)   Gamma (280 W)
 CLI or MCP client → aimdb → four read-only AimX Unix sockets
 ```
 
+## Follow a reading through AimDB
+
+Start with [the station](src/station.rs). Its builder configures one typed
+`power` record. A `.source()` publishes a simulated sample every second.
+`.link_to()` forwards the record to the station's TCP topic. The same record
+is available locally over read-only AimX.
+
+[The hub](src/hub.rs) uses `.link_from()` on each station's topic. The
+inbound link checks the version in the frame and calls
+`PowerReadingV2::migrate_from`. AimDB records whether the sample was
+accepted directly or upgraded. Both builders finish with `builder.run().await`.
+
+[The shared contracts](src/contracts.rs) declare the typed keys, schemas
+and migration chain. [The TCP connector](src/transport.rs) moves JSON
+between AimDB's outbound routes and inbound dispatcher. It has no power
+conversion logic.
+
+See the [AimDB usage guide](https://github.com/aimdb-dev/aimdb/blob/46e2f05c14545a2bb5c3a939ba8a60653603a05c/docs/aimdb-usage-guide.md)
+for the builder and migration patterns.
+
 ## Run
 
 Use Linux or macOS with Git, a current stable Rust toolchain, a native
@@ -43,9 +63,14 @@ aimdb instance list
 aimdb --connect "$alpha" record list
 aimdb --connect "$alpha" record get power
 aimdb --connect "$hub" record get alpha
+aimdb --connect "$hub" record list --format json
 aimdb --connect "$alpha" watch record power --new --count 5 --timeout 15
 aimdb watch instance "$alpha" "$beta" "$gamma" "$hub" --timeout 60
 ```
+
+In the hub JSON, look at each record's `inbound_routes` statistics.
+Alpha and Gamma initially count upgrades from version 1. Beta starts
+at version 2 and needs no conversion.
 
 Once the instance watch has a baseline, type `upgrade alpha` in the
 first terminal. Alpha goes offline for five seconds and returns at the same

@@ -90,6 +90,15 @@ def exercise():
             assert record["schema_type"] == "power_reading", records
             assert record["schema_version"] == (1 if name in ("alpha", "gamma") else 2)
             assert not record["writable"]
+            if name == "hub":
+                route, = record["inbound_routes"]
+                stats = route["stats"]
+                assert stats["accepted"] > 0, stats
+                upgrades = sum(u["count"] for u in stats["upgraded"] if u["from"] == 1)
+                assert (upgrades > 0) == (record["record_key"] != "beta"), stats
+            else:
+                assert record["producer_count"] == 1, record
+                assert record["outbound_connector_count"] == 1, record
     match_alpha("watts", 1000)
     others = ["beta", "gamma"]
     before = {name: read(name)["sample"] for name in others}
