@@ -51,15 +51,24 @@ for the builder and migration patterns.
   first build.
 - **The Rust toolchain**, installed with [rustup](https://rustup.rs), plus
   the native linker of your platform (Xcode Command Line Tools on macOS,
-  `build-essential` or equivalent on Linux). `rust-toolchain.toml` pins
-  Rust 1.98, which the pinned AimDB revision needs; rustup installs it on
-  the first build, whatever your default toolchain is.
+  `build-essential` or equivalent on Linux). The pinned AimDB revision
+  needs Rust 1.98. Inside this repository `rust-toolchain.toml` selects it
+  whatever your default toolchain is, but the CLI install below runs
+  outside the repository, so install 1.98 first:
+
+  ```sh
+  rustup toolchain install 1.98
+  ```
+
 - **The AimDB CLI** from the same revision as the Rust dependencies. It
   provides `aimdb run`, the inspection commands and `aimdb mcp`:
 
   ```sh
-  cargo install --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli
+  cargo +1.98 install --locked --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli
   ```
+
+  `+1.98` builds with the pinned compiler, and `--locked` uses the
+  dependency versions AimDB was tested with.
 
 - **Network access** for the first build. No broker, Docker, model or API
   key is required.
@@ -132,6 +141,10 @@ Configure a local stdio client that supports MCP. For clients using
 }
 ```
 
+For Claude Code, `aimdb mcp install --claude-code` writes this entry to
+`.mcp.json` in the current directory. Start a new session there and approve
+the server.
+
 1. “Discover my local fleet. Use instance information and declared record
    schemas to explain which stations still use v1.” Supply the printed
    endpoints if there are multiple runs.
@@ -182,7 +195,7 @@ Reinstall the CLI with TCP support. `aimdb mcp` is the same binary, so
 your agent gains TCP access too:
 
 ```sh
-cargo install --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli --features transport-tcp
+cargo +1.98 install --locked --force --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli --features transport-tcp
 ```
 
 ### Flash the board and start the fleet
