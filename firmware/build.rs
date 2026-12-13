@@ -1,6 +1,14 @@
 fn main() {
     aimdb_build_info::BuildInfo::from_cargo_env()
         .ext("board", "nucleo-h563zi")
+        .ext(
+            "power_reading",
+            if std::env::var_os("CARGO_FEATURE_V2").is_some() {
+                "v2"
+            } else {
+                "v1"
+            },
+        )
         .write()
         .expect("build info");
     // Same layout as AimDB's STM32H5 examples: the build-info section sits

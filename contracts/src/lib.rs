@@ -7,7 +7,8 @@
 
 #![no_std]
 
-use aimdb_data_contracts::{Key, MigrationError, MigrationStep, SchemaType};
+use aimdb_data_contracts::MigrationError;
+pub use aimdb_data_contracts::{Key, MigrationStep, SchemaType};
 use serde::{Deserialize, Serialize};
 
 /// The host stations, in hub record order.

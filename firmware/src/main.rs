@@ -4,7 +4,8 @@
 //! Delta: a fourth power station running on an STM32H563ZI Nucleo.
 //!
 //! The board joins the LAN over Ethernet (DHCP), produces a `power` record
-//! declared as `power_reading@1` once per second, using the same
+//! once per second, declared as `power_reading@1` by default and as
+//! `power_reading@2` when built with `--features v2`, using the same
 //! `fleet-contracts` crate as the host stations and the hub, and serves it read-only over
 //! AimX on TCP port 7001. The hub dials the board and mirrors `power` into its
 //! own `delta` record, so the board needs no host address. The same records
@@ -30,7 +31,8 @@ use embassy_stm32::rng::Rng;
 use embassy_stm32::usart::{BufferedUart, Config as UartConfig};
 use embassy_stm32::{Config, bind_interrupts, eth, peripherals, rng, usart};
 use embassy_time::{Duration, Ticker};
-use fleet_contracts::{DELTA_BASE_WATTS, DELTA_PORT, GENERATION_LIMIT, POWER_V1, simulate};
+use fleet_contracts::{DELTA_BASE_WATTS, DELTA_PORT, GENERATION_LIMIT, simulate};
+use schema::{POWER, VERSION, reading};
 use static_cell::StaticCell;
 use {defmt_rtt as _, panic_probe as _};
 
@@ -55,11 +57,36 @@ async fn net_task(mut runner: embassy_net::Runner<'static, Device>) -> ! {
     runner.run().await
 }
 
+/// The contract this build declares. Both versions come from `fleet-contracts`;
+/// v2 converts with the same `Upgrade` step the hub uses.
+#[cfg(not(feature = "v2"))]
+mod schema {
+    use fleet_contracts::{Key, POWER_V1, PowerReadingV1};
+    pub const VERSION: u32 = 1;
+    pub const POWER: Key<PowerReadingV1> = POWER_V1;
+    pub fn reading(v: PowerReadingV1) -> Option<PowerReadingV1> {
+        Some(v)
+    }
+}
+#[cfg(feature = "v2")]
+mod schema {
+    use fleet_contracts::{Key, MigrationStep, POWER_V2, PowerReadingV1, PowerReadingV2, Upgrade};
+    pub const VERSION: u32 = 2;
+    pub const POWER: Key<PowerReadingV2> = POWER_V2;
+    pub fn reading(v: PowerReadingV1) -> Option<PowerReadingV2> {
+        Upgrade::up(v).ok()
+    }
+}
+
 #[embassy_executor::task]
 async fn station(db: &'static aimdb_core::AimDb, generation: u32, mut led: Output<'static>) {
     let mut ticker = Ticker::every(Duration::from_secs(1));
     for tick in 0..=u32::MAX {
-        if let Err(e) = db.produce(POWER_V1, simulate(DELTA_BASE_WATTS, generation, tick)) {
+        let Some(value) = reading(simulate(DELTA_BASE_WATTS, generation, tick)) else {
+            warn!("reading out of range at tick {}", tick);
+            continue;
+        };
+        if let Err(e) = db.produce(POWER, value) {
             warn!("produce failed: {}", Debug2Format(&e));
         }
         led.toggle();
@@ -189,7 +216,7 @@ async fn main(spawner: Spawner) {
             SerialServer::new(EmbassyUart::new(uart_rx, uart_tx))
                 .security_policy(SecurityPolicy::read_only()),
         );
-    builder.configure(POWER_V1, |reg| {
+    builder.configure(POWER, |reg| {
         reg.buffer_sized::<1, 4>(EmbassyBufferType::SingleLatest)
             .with_remote_access();
     });
@@ -198,7 +225,10 @@ async fn main(spawner: Spawner) {
     let db = DB.init(db);
     spawner.spawn(unwrap!(station(db, generation, led)));
 
-    info!("delta: power_reading@1, generation {}", generation);
+    info!(
+        "delta: power_reading@{}, generation {}",
+        VERSION, generation
+    );
     info!("delta serves AimX on the ST-LINK serial port (115200 baud)");
     spawner.spawn(unwrap!(announce(stack)));
     runner.run().await;

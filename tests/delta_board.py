@@ -8,6 +8,9 @@ Needs a flashed board on the LAN, cargo build, and an aimdb built with
 With probe-rs on PATH and the board attached, it also resets the board and
 checks that the outage, the recovery and the hub's catch-up are observed.
 
+With TYF_DELTA_REFLASH=1 it also flashes the v2 firmware and then v1
+again, checking each schema change over MCP and the hub's values.
+
 With TYF_DELTA_SERIAL set to the ST-LINK port (e.g. /dev/cu.usbmodem14503 or
 /dev/ttyACM0), it then feeds the hub over the USB serial line instead and
 checks that the serial client's keepalive resumes the mirror within seconds
@@ -82,8 +85,43 @@ def match_delta():
     common = board.keys() & hub.keys()
     assert len(common) >= 2, (board, hub)
     for sample in common:
-        assert board[sample]["watts"] * 1000 == hub[sample]["milliwatts"]
+        # v1 firmware sends watts, which the hub upgrades; v2 passes through.
+        milliwatts = board[sample].get("milliwatts") or board[sample]["watts"] * 1000
+        assert milliwatts == hub[sample]["milliwatts"], (board[sample], hub[sample])
     return max(common)
+
+
+def flash(version):
+    """Builds and flashes the v1 or v2 firmware, as an operator would."""
+    features = ["--features", "v2"] if version == 2 else []
+    subprocess.run(["cargo", "build", "-q", *features], cwd="firmware", check=True)
+    elf = "firmware/target/thumbv8m.main-none-eabihf/debug/talk-to-your-fleet-delta"
+    subprocess.run(["probe-rs", "download", "--chip", CHIP, elf], check=True, capture_output=True)
+    subprocess.run(["probe-rs", "reset", "--chip", CHIP], check=True, capture_output=True)
+
+
+def reflash(previous, current):
+    """A reflash is an outage plus a declared schema change, seen over MCP."""
+    def monitor():
+        return call("watch_instance", endpoints=list(endpoints.values()), timeout_seconds=15)
+
+    result(monitor())
+    watch = monitor()
+    flash(current)
+    events = result(watch)["events"]
+    deadline = time.monotonic() + 90
+    while not any(e["event"] == "schema_changed" for e in events):
+        assert time.monotonic() < deadline, events
+        events += result(monitor())["events"]
+    assert all(e["endpoint"] == endpoints["delta"] for e in events), events
+    assert [e["event"] for e in events] == ["unreachable", "reachable", "schema_changed"], events
+    change = events[-1]
+    assert (change["previous_version"], change["current_version"]) == (previous, current)
+    records = result(call("list_records", endpoint=endpoints["delta"]))
+    assert records[0]["schema_version"] == current, records
+    assert records[0]["name"] == f"fleet_contracts::PowerReadingV{current}", records
+    match_delta()
+    print(f"reflash v{previous} -> v{current}: outage, recovery and schema change observed")
 
 
 def exercise():
@@ -120,6 +158,10 @@ def exercise():
     # A reset starts a new random generation; the hub follows it.
     after = match_delta()
     assert after >> 32 != before >> 32, (before, after)
+
+    if os.environ.get("TYF_DELTA_REFLASH"):
+        reflash(1, 2)
+        reflash(2, 1)
 
 
 def serial_keepalive(device):
@@ -160,7 +202,7 @@ def deadline(*_):
 if __name__ == "__main__":
     delta = os.environ["TYF_DELTA"]
     signal.signal(signal.SIGALRM, deadline)
-    signal.alarm(180)
+    signal.alarm(480)
     sequence, pending = 0, {}
     pipes = dict(stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     with subprocess.Popen(["target/debug/talk-to-your-fleet", "--delta", delta], **pipes) as fleet:

@@ -148,6 +148,25 @@ A serial line has one client. With `--delta serial://…` the hub holds the
 line, so inspect the board over TCP, or stop the fleet and use
 `aimdb --connect "serial:///dev/cu.usbmodemXXXX?baud=115200"` directly.
 
+### Upgrade delta by reflashing
+
+The firmware comes in two versions built from the same source. The default
+build declares `power_reading@1` (watts); `--features v2` declares
+`power_reading@2` (milliwatts), converted with the same `Upgrade` step the
+hub uses. AimDB does not flash boards: upgrade delta yourself while the
+fleet and an instance watch keep running:
+
+```sh
+cd firmware
+cargo run --features v2    # upgrade: power_reading@2
+cargo run                  # roll back: power_reading@1
+```
+
+The watch reports delta unreachable, reachable, and `schema_changed v1 → v2`,
+just like `upgrade alpha`. The hub passes v2 readings through unchanged and
+upgrades v1 readings again after a rollback. `instance info` on delta shows
+which firmware is running under `power_reading` in its build information.
+
 Delta has no operator commands: it is not a child process. Press the
 board's reset button or run `probe-rs reset --chip STM32H563ZITx` to cause
 an outage. Over serial the hub resumes about 2 s after the board boots,
@@ -243,13 +262,14 @@ cargo test --locked
 cargo test --locked --no-default-features
 cargo build --locked
 python3 tests/mcp.py
-TYF_DELTA=BOARD-IP TYF_DELTA_SERIAL=/dev/cu.usbmodemXXXX python3 tests/delta_board.py
+TYF_DELTA=BOARD-IP TYF_DELTA_REFLASH=1 TYF_DELTA_SERIAL=/dev/cu.usbmodemXXXX python3 tests/delta_board.py
 ```
 
 `tests/delta.rs` checks the hub's delta mirror against a host stand-in for
 the board. `tests/delta_board.py` needs the flashed board and a TCP-enabled
 `aimdb`. It checks delta over MCP, a reset seen by `watch_instance`, sample
-correlation at the hub, and the serial keepalive recovery.
+correlation at the hub, a v1 → v2 → v1 reflash, and the serial keepalive
+recovery.
 
 The Python 3.9+ regression starts the binary and the pinned CLI's MCP server,
 checks discovery, monitors an operator upgrade, matches live samples,

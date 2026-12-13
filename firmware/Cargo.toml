@@ -6,6 +6,11 @@ license = "Apache-2.0"
 publish = false
 description = "Delta: a power station on an STM32H563ZI Nucleo serving AimX over Ethernet"
 
+[features]
+# The default build declares power_reading@1. `--features v2` builds the
+# upgraded firmware, which declares power_reading@2 (milliwatts).
+v2 = []
+
 [dependencies]
 aimdb-core = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["alloc", "remote", "defmt"] }
 aimdb-embassy-adapter = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", default-features = false, features = ["embassy-runtime", "defmt", "net", "connector-io"] }
