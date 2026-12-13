@@ -176,7 +176,7 @@ STM32 (delta) ──AimX over Ethernet or USB serial──▶ Hub (delta, milliw
 | An Ethernet cable to a LAN with DHCP, reachable from your computer | Lets the CLI and your agent inspect the board. Without it, the board can only feed the hub over USB. |
 | [probe-rs](https://probe.rs) | Flashes the firmware. AimDB does not flash boards. |
 | The ARM target `thumbv8m.main-none-eabihf` | Installed automatically by rustup from `firmware/rust-toolchain.toml` on the first build. |
-| An `aimdb` CLI built with TCP support | The default build cannot open `tcp://` endpoints ([aimdb#637](https://github.com/aimdb-dev/aimdb/issues/637)). |
+| An `aimdb` CLI built with TCP support | The default build cannot open `tcp://` endpoints. |
 
 Reinstall the CLI with TCP support. `aimdb mcp` is the same binary, so
 your agent gains TCP access too:
@@ -221,8 +221,7 @@ The status list gains a `delta` line, and the endpoint list a
   it. Press the board's reset button or run
   `probe-rs reset --chip STM32H563ZITx` to cause an outage. The hub keeps
   delta's last value and resumes on its own, about 10 s after the board has
-  its DHCP lease again
-  ([aimdb#638](https://github.com/aimdb-dev/aimdb/issues/638)).
+  its DHCP lease again.
 - To upgrade delta, reflash it. The firmware comes in two versions built
   from the same source:
 
