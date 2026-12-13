@@ -1,2 +1,133 @@
-# talk-to-your-fleet
-Talk to your fleet over MCP, built on AimDB
+# Talk to Your Fleet
+
+Run three simulated power stations and a hub as four independent native
+AimDB processes on one machine. An operator controls station restarts.
+A separate terminal or a local MCP client can inspect the live fleet.
+
+```text
+Alpha (420 W)   Beta (315000 mW)   Gamma (280 W)
+     └───────────────┼─────────────────┘
+             loopback TCP / JSON
+                     ↓
+           Hub (alpha, beta, gamma)
+             all in milliwatts
+
+CLI or MCP client → aimdb → four read-only AimX Unix sockets
+```
+
+## Run
+
+Use Linux or macOS with Git, a current stable Rust toolchain, a native
+linker and network access for the initial build. Install the matching CLI
+from the same revision as the Rust dependencies.
+
+```sh
+cargo install --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli
+aimdb run --git https://github.com/lxsaah/talk-to-your-fleet
+```
+
+The runner displays the repository and commit before building and executing
+code locally. Verify both before accepting. While the repository is private
+you need Git read access. Until this change lands on main, use
+`aimdb run --path .` from the checked-out branch. The first compilation
+can take several minutes. No broker, Docker, model or API key is required.
+
+## Try it with two terminals
+
+Leave the first terminal at `fleet >`. Copy the four endpoint assignments
+printed at startup into a second shell. They identify this particular run,
+even when other AimDB instances are present.
+
+```sh
+aimdb instance list
+aimdb --connect "$alpha" record list
+aimdb --connect "$alpha" record get power
+aimdb --connect "$hub" record get alpha
+aimdb --connect "$alpha" watch record power --new --count 5 --timeout 15
+aimdb watch instance "$alpha" "$beta" "$gamma" "$hub" --timeout 60
+```
+
+Once the instance watch has a baseline, type `upgrade alpha` in the
+first terminal. Alpha goes offline for five seconds and returns at the same
+endpoint with `power_reading` version 2. Look for an outage, recovery and
+schema change. Beta and Gamma keep publishing.
+
+| Operator command | Effect |
+| --- | --- |
+| `status` | Show process state and selected schemas |
+| `stop beta` | Stop Beta and retain its last value at the hub |
+| `start beta` | Resume with the selected schema |
+| `downgrade alpha` | Return to v1 watts |
+| `upgrade gamma` | Select v2 milliwatts |
+| `quit` | Shut down all four processes |
+
+All station commands accept alpha, beta or gamma. Changing a stopped
+station's version leaves it stopped until start. Repeating the current
+selection has no effect. Ctrl+C, SIGTERM and terminal EOF also shut down
+the fleet. Unexpected child exits end the run.
+
+## Ask an agent
+
+Configure a local stdio client that supports MCP. For clients using
+`mcpServers`, use the default read-only mode.
+
+```json
+{
+  "mcpServers": {
+    "aimdb": { "command": "aimdb", "args": ["mcp"] }
+  }
+}
+```
+
+1. “Discover my local fleet. Use instance information and declared record
+   schemas to explain which stations still use v1.” Supply the printed
+   endpoints if there are multiple runs.
+2. “Watch fresh Alpha power readings and the hub's alpha record concurrently.
+   Compare matching sample IDs. Does the hub multiply watts by 1000?”
+3. “Establish a watch_instance baseline on all four endpoints. Keep calling
+   it with the same targets in this session and report outages, recoveries
+   and schema changes.” Wait for the baseline and active watch before
+   entering `upgrade alpha` yourself.
+4. “Use watch_record with new_only and count 3 on both ends. Verify that
+   fresh v2 samples arrive unchanged. If no IDs overlap, report uncertainty.”
+5. Try stopping and restarting Beta, rolling Alpha back, or upgrading both
+   Alpha and Gamma. Ask which records are advancing and which stations
+   still declare v1.
+
+The agent observes metadata and delivery. A version change alone cannot
+establish that firmware was installed. An instance watch polls during calls
+and needs two consecutive failed observations to report an outage. A gap
+between calls can hide a short restart. Use the continuous CLI watch to
+repeat the experiment. A reachable endpoint alone cannot prove freshness.
+
+## Data path and troubleshooting
+
+Each station starts at its base reading and advances once per second with
+a repeating offset of 0, +2, +1, −1, −2, 0 watts. Sample IDs combine a
+fleet-wide process generation with a 32-bit tick. Compare identical IDs
+because sequential reads can straddle a tick.
+
+The application sends bounded newline-delimited JSON over an ephemeral
+loopback TCP port. The hub uses AimDB's MigrationStep for checked v1
+conversion, passes v2 through, and retains the last accepted sample on
+invalid or stale input. Use a trusted local machine. This demo transport
+does not authenticate local TCP senders.
+
+If discovery fails, run the client on the same host and user account,
+check access to /tmp and recopy endpoints after a full restart. If watch
+commands are missing, check which aimdb binary is on PATH. If a Git launch
+fails, verify Git credentials or run from a checkout.
+
+## Tests
+
+```sh
+cargo test --locked
+cargo build --locked
+python3 tests/mcp.py
+```
+
+The Python 3.9+ regression starts the binary and the pinned CLI's MCP server,
+checks discovery, monitors an operator upgrade, matches live samples,
+exercises an outage and rollback, and checks endpoint cleanup.
+
+Licensed under Apache-2.0.
