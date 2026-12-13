@@ -18,7 +18,11 @@ CLI or MCP client → aimdb → four read-only AimX Unix sockets
 ## Follow a reading through AimDB
 
 Start with [the station](src/station.rs). Its builder configures one typed
-`power` record. A `.source()` publishes a simulated sample every second.
+`power` record. AimDB's `.simulate(profile, rng)` publishes a sample every
+second. The `SimProfile` supplies the interval, base power and process generation.
+Both reading types implement `Simulatable` and share the same sequence.
+They use the previous sample ID to advance, so the readings stay reproducible
+regardless of the random seed or wall clock.
 A read-only `TcpServer` serves that record to the hub. A separate Unix
 socket exposes it to the CLI and MCP clients.
 

@@ -1,13 +1,12 @@
-use crate::contracts::{
-    PowerReadingV1, PowerReadingV2, WattsToMilliwatts, POWER_V1, POWER_V2, STATIONS,
-};
+use crate::contracts::{PowerParams, PowerReadingV1, PowerReadingV2, POWER_V1, POWER_V2, STATIONS};
 use aimdb_core::remote::SecurityPolicy;
 use aimdb_core::{buffer::BufferCfg, AimDbBuilder};
-use aimdb_data_contracts::{MigrationStep, SchemaType};
+use aimdb_data_contracts::{SchemaType, SimProfile, SimulatableRegistrarExt};
 use aimdb_tcp_connector::TcpServer;
 use aimdb_tokio_adapter::net::TokioTcpListener;
 use aimdb_tokio_adapter::{TokioAdapter, TokioRecordRegistrarExt};
 use aimdb_uds_connector::UdsServer;
+use rand::{rngs::SmallRng, SeedableRng};
 use std::sync::Arc;
 
 pub async fn run(
@@ -26,57 +25,29 @@ pub async fn run(
         .with_connector(remote)
         .with_connector(TcpServer::new(listener).security_policy(SecurityPolicy::read_only()));
 
+    let profile = SimProfile {
+        interval_ms: 1000,
+        params: PowerParams {
+            base_watts: [420, 315, 280][index],
+            generation,
+        },
+    };
+    let rng = SmallRng::seed_from_u64(0);
     match version {
         PowerReadingV1::VERSION => builder.configure(POWER_V1, |record| {
             record
                 .buffer(BufferCfg::SingleLatest)
                 .with_remote_access()
-                .source(move |ctx, producer| async move {
-                    for tick in 0..=u32::MAX {
-                        producer.produce(simulate(index, generation, tick));
-                        ctx.time().sleep_secs(1).await;
-                    }
-                });
+                .simulate(profile, rng);
         }),
         PowerReadingV2::VERSION => builder.configure(POWER_V2, |record| {
             record
                 .buffer(BufferCfg::SingleLatest)
                 .with_remote_access()
-                .source(move |ctx, producer| async move {
-                    for tick in 0..=u32::MAX {
-                        let reading = simulate(index, generation, tick);
-                        producer.produce(
-                            WattsToMilliwatts::up(reading)
-                                .expect("simulated watts fit in milliwatts"),
-                        );
-                        ctx.time().sleep_secs(1).await;
-                    }
-                });
+                .simulate(profile, rng);
         }),
         _ => anyhow::bail!("unsupported schema version"),
     };
     builder.run().await?;
     Ok(())
-}
-
-fn simulate(index: usize, generation: u32, tick: u32) -> PowerReadingV1 {
-    let base = [420, 315, 280][index];
-    let watts = base + [0, 2, 1, -1, -2, 0][tick as usize % 6];
-    PowerReadingV1 {
-        sample: (u64::from(generation) << 32) | u64::from(tick),
-        watts: watts as u32,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn sequence() {
-        assert_eq!(
-            (0..7).map(|t| simulate(0, 1, t).watts).collect::<Vec<_>>(),
-            [420, 422, 421, 419, 418, 420, 420]
-        );
-        assert!(simulate(0, 2, 0).sample > simulate(0, 1, u32::MAX).sample);
-    }
 }

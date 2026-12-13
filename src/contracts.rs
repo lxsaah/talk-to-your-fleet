@@ -1,4 +1,4 @@
-use aimdb_data_contracts::{Key, MigrationError, MigrationStep, SchemaType};
+use aimdb_data_contracts::{Key, MigrationError, MigrationStep, SchemaType, Simulatable};
 use serde::{Deserialize, Serialize};
 
 pub const STATIONS: [&str; 3] = ["alpha", "beta", "gamma"];
@@ -64,6 +64,50 @@ pub enum IncomingPowerReading {
     Milliwatts(PowerReadingV2),
 }
 
+#[derive(Clone, Default)]
+pub struct PowerParams {
+    pub base_watts: u32,
+    pub generation: u32,
+}
+
+impl PowerParams {
+    fn next(&self, previous: Option<u64>) -> PowerReadingV1 {
+        // The high 32 bits identify this process, the low 32 count its readings.
+        let tick = previous.map_or(0, |id| (id as u32).checked_add(1).expect("tick exhausted"));
+        const OFFSETS: [i32; 6] = [0, 2, 1, -1, -2, 0];
+        let offset = OFFSETS[tick as usize % OFFSETS.len()];
+        PowerReadingV1 {
+            sample: (u64::from(self.generation) << 32) | u64::from(tick),
+            watts: self.base_watts.saturating_add_signed(offset),
+        }
+    }
+}
+
+impl Simulatable for PowerReadingV1 {
+    type Params = PowerParams;
+    fn simulate<R: rand::Rng>(
+        params: &PowerParams,
+        previous: Option<&Self>,
+        _: &mut R,
+        _: u64,
+    ) -> Self {
+        params.next(previous.map(|v| v.sample))
+    }
+}
+
+impl Simulatable for PowerReadingV2 {
+    type Params = PowerParams;
+    fn simulate<R: rand::Rng>(
+        params: &PowerParams,
+        previous: Option<&Self>,
+        _: &mut R,
+        _: u64,
+    ) -> Self {
+        WattsToMilliwatts::up(params.next(previous.map(|v| v.sample)))
+            .expect("simulated watts fit in milliwatts")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +132,34 @@ mod tests {
         })
         .is_err());
         assert!(WattsToMilliwatts::down(PowerReadingV2 { milliwatts: 1, ..w }).is_err());
+    }
+
+    #[test]
+    fn simulation_matches_both_versions_across_restarts() {
+        use rand::{rngs::SmallRng, SeedableRng};
+        let mut rng = SmallRng::seed_from_u64(42);
+        let mut ids = std::collections::HashSet::new();
+        for (generation, base_watts) in [420, 315, 280, 420].into_iter().enumerate() {
+            let params = PowerParams {
+                base_watts,
+                generation: generation as u32 + 1,
+            };
+            let mut old = None;
+            let mut new = None;
+            for (tick, delta) in [0, 2, 1, -1, -2, 0, 0].into_iter().enumerate() {
+                let v1 = PowerReadingV1::simulate(&params, old.as_ref(), &mut rng, 0);
+                let v2 = PowerReadingV2::simulate(&params, new.as_ref(), &mut rng, 1234);
+                assert_eq!(v1.watts, base_watts.checked_add_signed(delta).unwrap());
+                assert_eq!(v2.milliwatts, 1000 * v1.watts);
+                assert_eq!(v2.sample, v1.sample);
+                assert_eq!(
+                    v1.sample,
+                    (u64::from(params.generation) << 32) + tick as u64
+                );
+                assert!(ids.insert(v1.sample));
+                old = Some(v1);
+                new = Some(v2);
+            }
+        }
     }
 }
