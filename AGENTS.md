@@ -12,4 +12,4 @@ and check APIs against the revision pinned in Cargo.toml.
   After a default host build, run `python3 tests/mcp.py` with the pinned
   CLI. Compare fresh sample IDs and units across peers.
 - For firmware changes, build both schemas from `firmware/` as described
-  in the README. Report hardware checks separately from cross-compilation.
+  in [the guide](GUIDE.md#add-a-real-board-delta-on-an-stm32). Report hardware checks separately from cross-compilation.
