@@ -3,9 +3,9 @@
 Run three simulated power stations and an [AimDB](https://aimdb.dev/) hub on your laptop.
 Upgrade one station from watts to milliwatts while the others keep running.
 
-<a href="https://aimdb.dev/film/AimDB-launch.mp4"><img src="assets/fleet.jpg" width="560" alt="Watch Talk to Your Fleet — four AimDB instances, one read-only agent"></a>
+<a href="assets/fleet.mp4"><img src="assets/fleet.jpg" width="560" alt="Watch Talk to Your Fleet — four AimDB instances, one read-only agent"></a>
 
-[▶ Watch the 60-second teaser](https://aimdb.dev/film/AimDB-launch.mp4)
+[▶ Watch the 60-second teaser](https://aimdb.dev/film/AimDB-launch.mp4) · [Local MP4 (11 MB)](assets/fleet.mp4)
 
 ## Run locally
 
