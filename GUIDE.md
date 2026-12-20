@@ -189,8 +189,9 @@ and Gamma.
 
 [Delta's firmware](firmware/src/main.rs) runs on real hardware with a
 simulated meter. It enables `fleet-contracts/sim` and uses the same
-`.simulate(profile, rng)` as the host. A `.tap()` toggles the LED on
-each reading. The read-only `TcpServer` and `SerialServer` expose that
+`Simulatable` implementation as the host. The standard `.simulate()` publishes
+unconditionally, so Delta uses one `.source()` to skip ticks while paused.
+A `.tap()` pulses the green LED for 100 ms per reading. The read-only `TcpServer` and `SerialServer` expose that
 one record. At the hub, both transports feed the same `.link_from()`
 and migration step as the host stations.
 
@@ -243,6 +244,22 @@ aimdb run --path . -- --delta BOARD-IP          # or TYF_DELTA=BOARD-IP
 
 The dashboard adds a `delta` row. Press **E** to find the
 `delta=tcp://…` assignment to copy into your second shell.
+
+### Pause and resume Delta
+
+On either USB serial or Ethernet, press **B1** (blue USER) once. A held press
+counts once. The green LED stops flashing and the board keeps serving the
+last sample. After three seconds without a new sample the dashboard shows
+`stale`. The hub still includes that value in its total.
+
+Run `aimdb --connect "$hub" record get delta` twice, a second apart. The
+sample ID should stay the same. Press B1 again. On the next one-second tick
+the ID advances, the LED flashes and the dashboard returns to `live`.
+**RESET** reboots Delta with publishing enabled and a new boot ID.
+The Stations header shows Delta’s last observed boot ID over USB or TCP.
+When the ID changes, the dashboard logs `delta reboot detected` with both IDs.
+The first reading sets the baseline. Pausing and resuming keeps the same ID.
+Neither button changes the schema.
 
 ### What changes for you
 

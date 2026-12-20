@@ -93,8 +93,13 @@ Both now report milliwatts. Press **Q** or type `quit` in plain mode to stop the
 
 **Delta** is a fourth station that runs on a microcontroller. The board runs its own
 AimDB instance and uses the [same data contracts](contracts/src/lib.rs) as the
-stations on your laptop. Its meter is simulated at about 350 W, and the LED toggles
-with every reading.
+stations on your laptop. Its meter is simulated at about 350 W, and the green LED
+flashes with each reading.
+
+Press the **blue USER button (B1)** once to pause publishing. After three seconds
+the dashboard marks Delta stale and the hub retains its last reading. Press B1
+again to resume. **RESET** reboots Delta with publishing enabled. Changing the
+schema requires flashing the firmware.
 
 **You need** an ST Nucleo-H563ZI, a USB cable to its ST-LINK connector,
 [probe-rs](https://probe.rs), and an Ethernet connection to a network with DHCP that your

@@ -102,7 +102,12 @@ async fn check_mirror(mut builder: AimDbBuilder, endpoint: String) {
             .await
             .is_err());
 
-        // Live updates follow the snapshot.
+        // Model B1 pause across the dashboard's three-second stale threshold.
+        // The connection stays open and the hub must retain the exact sample.
+        sleep(Duration::from_millis(3200)).await;
+        assert_eq!(conn.get_record("delta").await.unwrap().value, first);
+
+        // Resume with the next tick of the same boot.
         db.produce(
             POWER,
             PowerReadingV1 {

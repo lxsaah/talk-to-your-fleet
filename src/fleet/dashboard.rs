@@ -13,9 +13,60 @@ use std::{
 };
 use tokio::time::{interval, timeout, Interval};
 
-const TEAL: Color = Color::Rgb(45, 212, 191);
-const DIM: Color = Color::Rgb(148, 163, 184);
-const NIGHT: Color = Color::Rgb(10, 18, 32);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Palette {
+    teal: Color,
+    muted: Color,
+    background: Color,
+    selection: Color,
+}
+
+impl Palette {
+    const RGB: Self = Self {
+        teal: Color::Rgb(45, 212, 191),
+        muted: Color::Rgb(148, 163, 184),
+        background: Color::Rgb(10, 18, 32),
+        selection: Color::Rgb(22, 51, 67),
+    };
+
+    const INDEXED: Self = Self {
+        teal: Color::Indexed(43),
+        muted: Color::Indexed(146),
+        background: Color::Indexed(233),
+        selection: Color::Indexed(23),
+    };
+
+    const BASIC: Self = Self {
+        teal: Color::Cyan,
+        muted: Color::Gray,
+        background: Color::Black,
+        selection: Color::Blue,
+    };
+
+    fn detect() -> Self {
+        let read = |key| std::env::var(key).unwrap_or_default();
+        Self::select(&read("TERM_PROGRAM"), &read("COLORTERM"), &read("TERM"))
+    }
+
+    fn select(program: &str, colorterm: &str, term: &str) -> Self {
+        // Apple Terminal can inherit a truecolor hint from the shell.
+        if program == "Apple_Terminal" {
+            return Self::INDEXED;
+        }
+        if program == "vscode"
+            || colorterm.eq_ignore_ascii_case("truecolor")
+            || colorterm.eq_ignore_ascii_case("24bit")
+            || term.ends_with("-direct")
+        {
+            Self::RGB
+        } else if term.contains("256color") {
+            Self::INDEXED
+        } else {
+            Self::BASIC
+        }
+    }
+}
+
 const HISTORY: usize = 32;
 
 #[derive(Default)]
@@ -60,7 +111,7 @@ impl Row {
         }
     }
 
-    fn controls(&self, width: u16) -> Text<'static> {
+    fn controls(&self, width: u16, muted: Color) -> Text<'static> {
         if self.version.is_none() {
             return "  ↑↓ Select   STM32 · read only   E Endpoints   Q Quit".into();
         }
@@ -68,7 +119,7 @@ impl Row {
             if self.action(key).is_some() {
                 Span::raw(label)
             } else {
-                format!("{label} (locked)").fg(DIM).dim()
+                format!("{label} (locked)").fg(muted).dim()
             }
         };
         let mut first = Line::from(vec![
@@ -88,6 +139,7 @@ impl Row {
 }
 
 struct Dashboard {
+    palette: Palette,
     rows: Vec<Row>,
     selected: usize,
     events: VecDeque<String>,
@@ -99,6 +151,18 @@ struct Dashboard {
     refresh: Interval,
     next_sample: Instant,
     busy: Option<&'static str>,
+}
+
+// Only Delta uses the upper 32 sample bits as a random boot ID.
+// Host stations use supervisor generations instead.
+fn delta_boot_id(rows: &[Row]) -> Option<u64> {
+    let delta = rows.iter().find(|row| row.name == "delta")?;
+    Some(delta.meter.last?.0.sample >> 32)
+}
+
+fn reboot_event(before: Option<u64>, after: Option<u64>) -> Option<String> {
+    let (old, new) = (before?, after?);
+    (old != new).then(|| format!("delta reboot detected · {old} → {new}"))
 }
 
 impl Dashboard {
@@ -131,6 +195,7 @@ impl Dashboard {
 
     async fn tick(&mut self, terminal: &mut ratatui::DefaultTerminal) -> Result<Option<char>> {
         self.refresh.tick().await;
+        let previous_boot = delta_boot_id(&self.rows);
         if Instant::now() >= self.next_sample {
             self.next_sample = Instant::now() + Duration::from_millis(450);
             if !matches!(
@@ -155,6 +220,9 @@ impl Dashboard {
                     }
                 ));
             }
+        }
+        if let Some(event) = reboot_event(previous_boot, delta_boot_id(&self.rows)) {
+            self.log(event);
         }
         terminal.draw(|frame| self.draw(frame))?;
         while event::poll(Duration::ZERO)? {
@@ -225,6 +293,7 @@ pub(super) async fn run(
         }
     }
     let mut ui = Dashboard {
+        palette: Palette::detect(),
         rows,
         selected: 0,
         events: VecDeque::new(),
@@ -288,10 +357,17 @@ fn number(n: u64) -> String {
 
 impl Dashboard {
     fn draw(&self, f: &mut Frame) {
+        let colors = self.palette;
         let area = f.area();
-        f.render_widget(Block::default().bg(NIGHT).fg(Color::White), area);
+        f.render_widget(
+            Block::default().bg(colors.background).fg(Color::White),
+            area,
+        );
         if area.width < 60 || area.height < 17 {
-            f.render_widget(Paragraph::new("Resize to 60 × 17 · Q quit").fg(TEAL), area);
+            f.render_widget(
+                Paragraph::new("Resize to 60 × 17 · Q quit").fg(colors.teal),
+                area,
+            );
             return;
         }
         let [title, body, keys] = Layout::vertical([
@@ -303,9 +379,9 @@ impl Dashboard {
         let live = self.rows.iter().filter(|r| r.meter.live).count();
         f.render_widget(
             Line::from(vec![
-                "  AimDB  ".bold().fg(NIGHT).bg(TEAL),
+                "  AimDB  ".bold().fg(colors.background).bg(colors.teal),
                 "  Talk to Your Fleet".bold(),
-                format!("    ● {live}/{} live", self.rows.len()).fg(TEAL),
+                format!("    ● {live}/{} live", self.rows.len()).fg(colors.teal),
             ]),
             title,
         );
@@ -314,9 +390,9 @@ impl Dashboard {
         } else if self.busy.is_some() {
             Text::raw("  Working…    E Endpoints    Q Quit")
         } else {
-            self.rows[self.selected].controls(area.width)
+            self.rows[self.selected].controls(area.width, colors.muted)
         };
-        f.render_widget(Paragraph::new(help).fg(TEAL), keys);
+        f.render_widget(Paragraph::new(help).fg(colors.teal), keys);
         if self.details {
             f.render_widget(
                 Paragraph::new(format!(
@@ -327,7 +403,7 @@ impl Dashboard {
                     Block::default()
                         .borders(ratatui::widgets::Borders::TOP)
                         .title(" Endpoints · copy into a second shell ")
-                        .border_style(DIM),
+                        .border_style(colors.muted),
                 )
                 .wrap(Default::default()),
                 body,
@@ -343,10 +419,18 @@ impl Dashboard {
         let panel = |title| {
             Block::bordered()
                 .border_type(ratatui::widgets::BorderType::Rounded)
-                .border_style(DIM)
-                .title(Line::styled(title, Style::new().fg(TEAL).bold()))
+                .border_style(colors.muted)
+                .title(Line::styled(title, Style::new().fg(colors.teal).bold()))
         };
-        f.render_widget(panel(" Stations "), fleet);
+        let mut stations = panel(" Stations ");
+        if let Some(id) = delta_boot_id(&self.rows) {
+            stations = stations.title_top(
+                Line::from(format!(" Delta boot ID {id} "))
+                    .fg(colors.teal)
+                    .right_aligned(),
+            );
+        }
+        f.render_widget(stations, fleet);
         let inner = fleet.inner(Margin::new(1, 1));
         let wide = inner.width >= 60;
         let mut total = 0u64;
@@ -369,7 +453,7 @@ impl Dashboard {
                     (trend, "Trend"),
                 ] {
                     if a.width >= t.len() as u16 && (a != trend || wide) {
-                        f.render_widget(t.fg(DIM), a);
+                        f.render_widget(t.fg(colors.muted), a);
                     }
                 }
                 continue;
@@ -377,11 +461,11 @@ impl Dashboard {
             let row = &self.rows[index - 1];
             let selected = self.selected == index - 1;
             if selected {
-                f.render_widget(Block::default().bg(Color::Rgb(22, 51, 67)), line);
+                f.render_widget(Block::default().bg(colors.selection), line);
             }
             f.render_widget(
                 format!("{} {}", if selected { "›" } else { " " }, row.name)
-                    .fg(if selected { TEAL } else { Color::White })
+                    .fg(if selected { colors.teal } else { Color::White })
                     .bold(),
                 name,
             );
@@ -419,7 +503,11 @@ impl Dashboard {
                     };
                 }
                 f.render_widget(
-                    number(power).fg(if row.meter.live { Color::White } else { DIM }),
+                    number(power).fg(if row.meter.live {
+                        Color::White
+                    } else {
+                        colors.muted
+                    }),
                     mw,
                 );
                 if wide {
@@ -436,9 +524,9 @@ impl Dashboard {
                         .collect();
                     f.render_widget(
                         Sparkline::default().data(&values).style(if row.meter.live {
-                            TEAL
+                            colors.teal
                         } else {
-                            DIM
+                            colors.muted
                         }),
                         trend,
                     );
@@ -473,6 +561,53 @@ impl Dashboard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_changed_delta_boot_id_signals_a_reboot() {
+        let mut rows = [Row {
+            name: "delta",
+            version: None,
+            stopped: false,
+            meter: Meter::default(),
+        }];
+        let now = Instant::now();
+        let mut observe = |boot: u64, tick: u64, seconds| {
+            let before = delta_boot_id(&rows);
+            rows[0].meter.observe(
+                PowerReadingV2 {
+                    sample: (boot << 32) | tick,
+                    milliwatts: 350_000,
+                },
+                now + Duration::from_secs(seconds),
+            );
+            reboot_event(before, delta_boot_id(&rows))
+        };
+        assert_eq!(observe(1516647, 42, 0), None);
+        assert_eq!(observe(1516647, 42, 5), None);
+        assert_eq!(observe(1516647, 43, 6), None);
+        assert_eq!(
+            observe(1055520, 0, 7).as_deref(),
+            Some("delta reboot detected · 1516647 → 1055520")
+        );
+        assert_eq!(observe(1055520, 1, 8), None);
+        rows[0].name = "alpha";
+        assert_eq!(delta_boot_id(&rows), None);
+    }
+
+    #[test]
+    fn terminal_palette_respects_program_and_color_capabilities() {
+        let term = "xterm-256color";
+        assert_eq!(Palette::select("vscode", "", term), Palette::RGB);
+        assert_eq!(
+            Palette::select("Apple_Terminal", "truecolor", term),
+            Palette::INDEXED
+        );
+        assert_eq!(Palette::select("", "truecolor", term), Palette::RGB);
+        assert_eq!(Palette::select("", "24bit", term), Palette::RGB);
+        assert_eq!(Palette::select("", "", "xterm-direct"), Palette::RGB);
+        assert_eq!(Palette::select("", "", term), Palette::INDEXED);
+        assert_eq!(Palette::select("", "", "vt100"), Palette::BASIC);
+    }
 
     #[test]
     fn held_samples_expire_and_new_samples_restore_liveness_even_at_constant_power() {
@@ -514,7 +649,7 @@ mod tests {
             assert_eq!(row.action(locked), None);
             assert!(row.action(enabled).is_some());
             for width in [60, 92] {
-                let footer = row.controls(width);
+                let footer = row.controls(width, Palette::RGB.muted);
                 assert!(footer.to_string().contains(label));
                 assert!(footer.width() <= width as usize);
                 assert_eq!(footer.height(), if width == 60 { 2 } else { 1 });

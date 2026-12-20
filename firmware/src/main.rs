@@ -4,7 +4,8 @@
 //! Delta: a fourth power station running on an STM32H563ZI Nucleo.
 //!
 //! The board joins the LAN over Ethernet (DHCP), produces a `power` record
-//! once per second, declared as `power_reading@1` by default and as
+//! once per second while enabled (B1 pauses or resumes). It declares
+//! `power_reading@1` by default and
 //! `power_reading@2` when built with `--features v2`, using the same
 //! `fleet-contracts` crate as the host stations and the hub, and serves it read-only over
 //! AimX on TCP port 7001. The hub dials the board and mirrors `power` into its
@@ -21,19 +22,21 @@ use aimdb_embassy_adapter::net::EmbassyNet;
 use aimdb_embassy_adapter::{EmbassyAdapter, EmbassyBufferType, EmbassyRecordRegistrarExtCustom};
 use aimdb_serial_connector::SerialServer;
 use aimdb_tcp_connector::TcpServer;
+use core::sync::atomic::{AtomicBool, Ordering};
 use defmt::*;
 use embassy_executor::Spawner;
 use embassy_net::StackResources;
 use embassy_stm32::eth::{Ethernet, GenericPhy, PacketQueue};
-use embassy_stm32::gpio::{Level, Output, Speed};
+use embassy_stm32::exti::{self, ExtiInput};
+use embassy_stm32::gpio::{Level, Output, Pull, Speed};
+use embassy_stm32::mode::Async;
 use embassy_stm32::peripherals::ETH;
 use embassy_stm32::rng::Rng;
 use embassy_stm32::usart::{BufferedUart, Config as UartConfig};
-use embassy_stm32::{Config, bind_interrupts, eth, peripherals, rng, usart};
-use fleet_contracts::{
-    DELTA_BASE_WATTS, DELTA_PORT, GENERATION_LIMIT, SchemaType,
-    simulation::{self, SimulatableRegistrarExt},
-};
+use embassy_stm32::{Config, bind_interrupts, eth, interrupt, peripherals, rng, usart};
+use embassy_time::Timer;
+use fleet_contracts::simulation::Simulatable;
+use fleet_contracts::{DELTA_BASE_WATTS, DELTA_PORT, GENERATION_LIMIT, SchemaType, simulation};
 #[cfg(not(feature = "v2"))]
 use fleet_contracts::{POWER_V1 as POWER, PowerReadingV1 as Reading};
 #[cfg(feature = "v2")]
@@ -50,6 +53,7 @@ static ALLOCATOR: embedded_alloc::LlffHeap = embedded_alloc::LlffHeap::empty();
 
 bind_interrupts!(struct Irqs {
     ETH => eth::InterruptHandler;
+    EXTI13 => exti::InterruptHandler<interrupt::typelevel::EXTI13>;
     RNG => rng::InterruptHandler<peripherals::RNG>;
     USART3 => usart::BufferedInterruptHandler<peripherals::USART3>;
 });
@@ -60,6 +64,35 @@ type Device =
 #[embassy_executor::task]
 async fn net_task(mut runner: embassy_net::Runner<'static, Device>) -> ! {
     runner.run().await
+}
+
+// Only B1 writes this flag. A hardware reset always resumes publication.
+static PAUSED: AtomicBool = AtomicBool::new(false);
+
+#[embassy_executor::task]
+async fn user_button(mut button: ExtiInput<'static, Async>) {
+    button.wait_for_low().await; // Ignore a button held through reset.
+    // B1 is active high. Require a stable release before accepting another press.
+    loop {
+        button.wait_for_high().await;
+        Timer::after_millis(40).await;
+        if button.is_low() {
+            continue;
+        }
+        let was_paused = PAUSED.fetch_xor(true, Ordering::Relaxed);
+        if was_paused {
+            info!("delta: publishing resumed");
+        } else {
+            info!("delta: publishing paused");
+        }
+        loop {
+            button.wait_for_low().await;
+            Timer::after_millis(40).await;
+            if button.is_low() {
+                break;
+            }
+        }
+    }
 }
 
 /// Logs the TCP endpoint once DHCP completes. Serial works without a network.
@@ -111,6 +144,8 @@ async fn main(spawner: Spawner) {
     }
     let p = embassy_stm32::init(config);
     let mut led = Output::new(p.PB0, Level::Low, Speed::Low);
+    let button = ExtiInput::new(p.PC13, p.EXTI13, Pull::Down, Irqs);
+    spawner.spawn(unwrap!(user_button(button)));
 
     let mut rng = Rng::new(p.RNG, Irqs);
     let mut seed = [0; 8];
@@ -187,15 +222,34 @@ async fn main(spawner: Spawner) {
             SerialServer::new(EmbassyUart::new(uart_rx, uart_tx))
                 .security_policy(SecurityPolicy::read_only()),
         );
-    let (profile, rng) = simulation::power(DELTA_BASE_WATTS, generation);
+    let (profile, mut rng) = simulation::power(DELTA_BASE_WATTS, generation);
     builder.configure(POWER, |reg| {
         // One watcher per TCP connection, plus serial and the LED tap.
         reg.buffer_sized::<1, { SOCKETS + 2 }>(EmbassyBufferType::SingleLatest)
             .with_remote_access()
-            .simulate(profile, rng)
+            // The standard .simulate() publishes unconditionally. Skip both
+            // simulation and publication while paused to preserve the last ID.
+            .source(move |_, producer| async move {
+                let mut previous = None;
+                loop {
+                    if !PAUSED.load(Ordering::Relaxed) {
+                        let next = Reading::simulate(
+                            &profile.params,
+                            previous.as_ref(),
+                            &mut rng,
+                            0, // No Unix clock on Delta. The meter advances by sample ID.
+                        );
+                        producer.produce(next);
+                        previous = Some(next);
+                    }
+                    Timer::after_millis(profile.interval_ms).await;
+                }
+            })
             .tap(move |_, mut reader| async move {
                 while reader.recv().await.is_ok() {
-                    led.toggle();
+                    led.set_high();
+                    Timer::after_millis(100).await;
+                    led.set_low();
                 }
             });
     });

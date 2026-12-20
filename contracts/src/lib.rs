@@ -108,8 +108,8 @@ impl PowerReadingV1 {
 #[cfg(feature = "sim")]
 pub mod simulation {
     use super::*;
-    pub use aimdb_data_contracts::SimulatableRegistrarExt;
-    use aimdb_data_contracts::{SimProfile, Simulatable};
+    use aimdb_data_contracts::SimProfile;
+    pub use aimdb_data_contracts::{Simulatable, SimulatableRegistrarExt};
     use rand::{rngs::SmallRng, SeedableRng};
 
     pub fn power(base_watts: u32, generation: u32) -> (SimProfile<PowerParams>, SmallRng) {
