@@ -31,19 +31,9 @@ Add a real STM32 as the fourth station, and let a read-only agent watch them all
   <a href="assets/fleet.mp4">Local MP4 (11 MB)</a>
 </p>
 
-```mermaid
-flowchart LR
-    client["CLI or agent<br/>read-only"] -.->|inspects every instance| fleet
-    subgraph fleet["Your fleet: each box is an AimDB instance"]
-        alpha["Alpha<br/>420 W"] --> hub
-        beta["Beta<br/>315,000 mW"] --> hub
-        gamma["Gamma<br/>280 W"] --> hub
-        delta["Delta on STM32<br/>350 W (optional)"] -->|Ethernet or USB| hub
-        hub["Hub<br/>everything in mW"]
-    end
-    style delta stroke:#14b8a6,stroke-width:3px
-    style hub stroke:#14b8a6,stroke-width:3px
-```
+<p align="center">
+  <img src="assets/fleet-flow.svg" alt="Alpha, Beta, Gamma and optional STM32 station Delta send readings to a hub that stores milliwatts. A read-only CLI or agent inspects each instance.">
+</p>
 
 Stations can run different versions of the same data contract. The hub converts
 older readings to milliwatts, so you can upgrade stations one at a time.
