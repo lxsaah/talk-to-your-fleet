@@ -8,7 +8,7 @@ use aimdb_core::remote::{AimxConfig, SecurityPolicy};
 use aimdb_tokio_adapter::net::TokioNet;
 use aimdb_uds_connector::UdsServer;
 use anyhow::{Context, Result};
-use std::io::Read;
+use std::io::{self, IsTerminal, Read};
 
 // Each node runs in its own process. Synchronous inbound dispatch stays ordered.
 #[tokio::main(flavor = "current_thread")]
@@ -49,15 +49,22 @@ async fn main() -> Result<()> {
         .await;
     }
     // `--delta HOST[:PORT]` (or TYF_DELTA) adds the STM32 board as a fourth station.
+    let mut args = args;
+    let plain = args.iter().any(|arg| arg == "--plain");
+    args.retain(|arg| arg != "--plain");
+    let dashboard = !plain
+        && io::stdin().is_terminal()
+        && io::stdout().is_terminal()
+        && std::env::var("TERM").as_deref() != Ok("dumb");
     let delta = match args.as_slice() {
         [] => std::env::var("TYF_DELTA").ok().filter(|v| !v.is_empty()),
         [flag, host] if flag == "--delta" => Some(host.clone()),
-        _ => anyhow::bail!("usage: talk-to-your-fleet [--delta HOST[:PORT]]"),
+        _ => anyhow::bail!("usage: talk-to-your-fleet [--plain] [--delta HOST[:PORT]]"),
     };
     let delta = delta.map(|d| fleet::delta_endpoint(&d)).transpose()?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     tokio::select! {
-        result = fleet::run(delta) => result,
+        result = fleet::run(delta, dashboard) => result,
         result = tokio::signal::ctrl_c() => Ok(result?),
         _ = terminate.recv() => Ok(())
     }

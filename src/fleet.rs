@@ -1,3 +1,4 @@
+mod dashboard;
 use aimdb_client::AimxConnection;
 use anyhow::{bail, Context, Result};
 use fleet_contracts::{DELTA_PORT, GENERATION_LIMIT, POWER, STATIONS};
@@ -223,7 +224,7 @@ async fn delta_ready(hub: &Member) -> bool {
     .is_ok()
 }
 
-pub async fn run(delta: Option<String>) -> Result<()> {
+pub async fn run(delta: Option<String>, interactive: bool) -> Result<()> {
     let dir = tempfile::Builder::new()
         .prefix("tyf-")
         .permissions(fs::Permissions::from_mode(0o700))
@@ -241,6 +242,9 @@ pub async fn run(delta: Option<String>) -> Result<()> {
     hub.ready(None).await?;
     for station in &mut stations {
         start(station, &mut hub, &mut generation).await?;
+    }
+    if interactive {
+        return dashboard::run(&mut stations, &mut hub, &mut generation, delta.as_deref()).await;
     }
     if let Some(endpoint) = &delta {
         if !delta_ready(&hub).await {
@@ -320,28 +324,41 @@ Commands: upgrade|downgrade|stop|start <station>, status, quit"#,
                     println!("Expected alpha, beta or gamma");
                     continue;
                 };
-                match *action {
-                    "stop" => m.stop(),
-                    "start" if m.child.is_none() => start(m, &mut hub, &mut generation).await?,
-                    "upgrade" | "downgrade" => {
-                        let target = if *action == "upgrade" { 2 } else { 1 };
-                        if target == m.version {
-                            continue;
-                        }
-                        m.version = target;
-                        if m.child.is_some() {
-                            m.stop();
-                            println!("{} offline", m.name);
-                            sleep(Duration::from_secs(5)).await;
-                            start(m, &mut hub, &mut generation).await?;
-                        }
-                    }
-                    _ => (),
-                }
+                operate(m, &mut hub, &mut generation, action, true).await?;
             }
             _ => println!("Use upgrade|downgrade|stop|start <station>, status or quit"),
         }
     }
+}
+
+async fn operate(
+    m: &mut Member,
+    hub: &mut Member,
+    generation: &mut u32,
+    action: &str,
+    plain: bool,
+) -> Result<()> {
+    match action {
+        "stop" => m.stop(),
+        "start" if m.child.is_none() => start(m, hub, generation).await?,
+        "upgrade" | "downgrade" => {
+            let target = if action == "upgrade" { 2 } else { 1 };
+            if target == m.version {
+                return Ok(());
+            }
+            m.version = target;
+            if m.child.is_some() {
+                m.stop();
+                if plain {
+                    println!("{} offline", m.name);
+                }
+                sleep(Duration::from_secs(5)).await;
+                start(m, hub, generation).await?;
+            }
+        }
+        _ => (),
+    }
+    Ok(())
 }
 
 #[cfg(test)]

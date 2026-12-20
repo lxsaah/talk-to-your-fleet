@@ -66,9 +66,17 @@ In the same terminal, start the fleet. Verify the commit before approving the bu
 aimdb run --git https://github.com/lxsaah/talk-to-your-fleet
 ```
 
+Interactive terminals open a live dashboard. Use **↑/↓** to select a station,
+**U/D** to upgrade or downgrade it, **S** to stop or start it, **E** to
+toggle endpoints and **Q** to quit. The hub total includes held readings
+during outages. Sparklines show recent changes on a separate scale per station.
+
+For the original command prompt, append `-- --plain` to the AimDB command.
+Redirected input or output selects the prompt automatically.
+
 ## Upgrade a station
 
-Copy the endpoint assignments from startup into a second terminal and run
+Press **E** and copy the endpoint assignments into a second terminal and run
 
 ```sh
 aimdb --connect "$alpha" record get power
@@ -77,8 +85,9 @@ aimdb --connect "$hub" record get alpha
 
 Compare matching sample IDs. If Alpha sends **420 W**, the hub reports **420,000 mW**.
 
-At `fleet >`, type `upgrade alpha`. After five seconds, repeat the reads.
-Both now report milliwatts. Type `quit` to stop the fleet.
+Press **E** again, select Alpha and press **U** (or type `upgrade alpha` at
+`fleet >` in plain mode). Once Alpha returns, repeat the reads.
+Both now report milliwatts. Press **Q** or type `quit` in plain mode to stop the fleet.
 
 ## Add a real STM32 power station
 
@@ -103,14 +112,14 @@ Wait for `delta=tcp://BOARD-IP:7001` in the log, then press Ctrl+C. The board ke
 
 ### 2. Start the fleet with Delta
 
-If a fleet is already running, type `quit` first. Replace `BOARD-IP` with the address from the log.
+If a fleet is already running, stop it first. Replace `BOARD-IP` with the address from the log.
 
 ```sh
 cd ..
 aimdb run --path . -- --delta BOARD-IP
 ```
 
-Copy the new endpoint assignments, including `delta`, into your second terminal.
+Press **E** and copy the new endpoint assignments, including `delta`, into your second terminal.
 Then compare the board with the hub:
 
 ```sh

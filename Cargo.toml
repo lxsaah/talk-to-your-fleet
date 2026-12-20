@@ -11,6 +11,8 @@ default = ["sim"]
 sim = ["fleet-contracts/sim"]
 
 [dependencies]
+ratatui = "0.29"
+crossterm = "0.28"
 fleet-contracts = { path = "contracts" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }

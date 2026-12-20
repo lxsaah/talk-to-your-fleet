@@ -92,8 +92,8 @@ can take several minutes.
 
 ## Try it with two terminals
 
-Leave the first terminal at `fleet >`. Copy the four endpoint assignments
-printed at startup into a second shell. They identify this particular run,
+In the dashboard press **E**. Copy the four endpoint assignments
+into a second shell. They identify this particular run,
 even when other AimDB instances are present.
 
 ```sh
@@ -110,10 +110,23 @@ In the hub JSON, look at each record's `inbound_routes` statistics.
 Alpha and Gamma initially count upgrades from version 1. Beta starts
 at version 2 and needs no conversion.
 
-Once the instance watch has a baseline, type `upgrade alpha` in the
-first terminal. Alpha goes offline for five seconds and returns at the same
+Once the instance watch has a baseline, press **E** again in the first
+terminal, select Alpha with **↑/↓** and press **U**. Alpha goes offline
+for five seconds and returns at the same
 endpoint with `power_reading` version 2. Look for an outage, recovery and
 schema change. Beta and Gamma keep publishing.
+
+Use **D** to downgrade, **S** to stop or start and **Q** to quit.
+The dashboard dims and locks **D** on v1 and **U** on v2.
+The dashboard reads the hub's latest milliwatts. It displays the equivalent
+watts for v1 host stations using the supervisor's selected version. Delta
+shows the normalized reading only. A feed with no new sample for three
+seconds becomes stale. The total includes held values, so it can include
+stations that are offline. Use the direct reads above to verify migration.
+
+For a line prompt, run `aimdb run --path . -- --plain` or `cargo run -- --plain`.
+Pipes also select this mode. Copy the assignments printed at startup and
+enter these commands at `fleet >`.
 
 | Operator command | Effect |
 | --- | --- |
@@ -154,7 +167,7 @@ the server.
 3. “Establish a watch_instance baseline on all four endpoints. Keep calling
    it with the same targets in this session and report outages, recoveries
    and schema changes.” Wait for the baseline and active watch before
-   entering `upgrade alpha` yourself.
+   pressing **U** on Alpha or entering `upgrade alpha` yourself.
 4. “Use watch_record with new_only and count 3 on both ends. Verify that
    fresh v2 samples arrive unchanged. If no IDs overlap, report uncertainty.”
 5. Try stopping and restarting Beta, rolling Alpha back, or upgrading both
@@ -228,7 +241,7 @@ configuration:
 aimdb run --path . -- --delta BOARD-IP          # or TYF_DELTA=BOARD-IP
 ```
 
-The status list gains a `delta` line, and the endpoint list a
+The dashboard adds a `delta` row. Press **E** to find the
 `delta=tcp://…` assignment to copy into your second shell.
 
 ### What changes for you
