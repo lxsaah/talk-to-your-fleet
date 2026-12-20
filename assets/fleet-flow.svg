@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="580" viewBox="0 0 640 580">
+  <title>Read-only fleet inspection and station readings</title>
+  <rect width="640" height="580" rx="20" fill="#071621"/>
+  <g font-family="DejaVu Sans, sans-serif" font-size="22" text-anchor="middle" fill="#eefaff">
+    <text x="320" y="40" font-weight="bold">CLI or agent · read-only</text>
+    <text x="320" y="73" fill="#92e7dd">Inspects each station and the hub</text>
+    <path d="M320 84v34" stroke="#55dacc" stroke-width="3" stroke-dasharray="6 5"/>
+    <path d="M311 110l9 12 9-12" fill="#55dacc"/>
+    <rect x="14" y="123" width="612" height="443" rx="16" stroke="#467183" stroke-width="2" fill="#0c2230"/>
+    <text x="320" y="159">Each box is an AimDB instance</text>
+    <path d="M284 220H340V500H284 M284 310H340 M284 400H340 M340 355H396" fill="none" stroke="#55dacc" stroke-width="4"/>
+    <path d="M390 344l18 11-18 11" fill="#55dacc"/>
+    <g transform="translate(34 182)">
+      <rect width="250" height="76" rx="12" fill="#15354a" stroke="#54788e" stroke-width="2"/>
+      <text x="125" y="30" font-weight="bold">Alpha</text>
+      <text x="125" y="59">420 W</text>
+    </g>
+    <g transform="translate(34 272)">
+      <rect width="250" height="76" rx="12" fill="#15354a" stroke="#54788e" stroke-width="2"/>
+      <text x="125" y="30" font-weight="bold">Beta</text>
+      <text x="125" y="59">315,000 mW</text>
+    </g>
+    <g transform="translate(34 362)">
+      <rect width="250" height="76" rx="12" fill="#15354a" stroke="#54788e" stroke-width="2"/>
+      <text x="125" y="30" font-weight="bold">Gamma</text>
+      <text x="125" y="59">280 W</text>
+    </g>
+    <g transform="translate(34 452)">
+      <rect width="250" height="98" rx="12" fill="#15354a" stroke="#55dacc" stroke-width="2"/>
+      <text x="125" y="30" font-weight="bold">Delta · STM32</text>
+      <text x="125" y="59">350 W (optional)</text>
+      <text x="125" y="86" fill="#92e7dd">Ethernet or USB</text>
+    </g>
+    <rect x="410" y="295" width="195" height="120" rx="12" fill="#104044" stroke="#55dacc" stroke-width="3"/>
+    <text x="508" y="332" font-weight="bold">Hub</text>
+    <text x="508" y="364">All readings</text>
+    <text x="508" y="394">in mW</text>
+  </g>
+</svg>
