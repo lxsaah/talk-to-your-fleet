@@ -200,10 +200,13 @@ STM32 (delta) ──AimX over Ethernet or USB serial──▶ Hub (delta, milliw
 | An Ethernet cable to a LAN with DHCP, reachable from your computer | Lets the CLI and your agent inspect the board. Without it, the board can only feed the hub over USB. |
 | [probe-rs](https://probe.rs) | Flashes the firmware. AimDB does not flash boards. |
 | The ARM target `thumbv8m.main-none-eabihf` | Installed automatically by rustup from `firmware/rust-toolchain.toml` on the first build. |
-| An `aimdb` CLI built with TCP support | The default build cannot open `tcp://` endpoints. |
+| An `aimdb` CLI with TCP support | Opens the board's `tcp://` endpoint. The prebuilt CLI from `https://aimdb.dev/install` includes it. |
 
-Reinstall the CLI with TCP support. `aimdb mcp` is the same binary, so
-your agent gains TCP access too:
+If you installed the prebuilt CLI as in the [quickstart](README.md#run-locally),
+skip this step. A CLI built with the `cargo install` command under
+[Prerequisites](#prerequisites) has no TCP support, so reinstall it with the
+feature enabled. `aimdb mcp` is the same binary, so your agent gains TCP
+access too:
 
 ```sh
 cargo +1.98 install --locked --force --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli --features transport-tcp
@@ -295,8 +298,8 @@ sends invalid, duplicate or older readings.
 
 If discovery fails, run the client on the same host and user account,
 check access to /tmp and recopy endpoints after a full restart. If
-`--connect tcp://…` reports that the scheme is not built in, reinstall the
-CLI with `--features transport-tcp`. If the board's endpoint does not
+`--connect tcp://…` reports that the scheme is not built in, install the
+prebuilt CLI or rebuild it with `--features transport-tcp`. If the board's endpoint does not
 answer, check its Ethernet link and DHCP lease, and the address in the
 flash log. If watch
 commands are missing, check which aimdb binary is on PATH. If a Git launch

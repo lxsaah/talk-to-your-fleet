@@ -1,11 +1,54 @@
-# Talk to Your Fleet
+<h1 align="center">Talk to Your Fleet</h1>
 
-Run three simulated power stations and an [AimDB](https://aimdb.dev/) hub on your laptop.
-Upgrade one station from watts to milliwatts while the others keep running.
+<p align="center"><strong>Upgrade one power station from watts to milliwatts while the others keep running.</strong></p>
 
-<a href="assets/fleet.mp4"><img src="assets/fleet.jpg" width="560" alt="Watch Talk to Your Fleet — four AimDB instances, one read-only agent"></a>
+<p align="center">
+Three simulated stations and an <a href="https://aimdb.dev/">AimDB</a> hub on your laptop.<br>
+Add a real STM32 as the fourth station, and let a read-only agent watch them all.
+</p>
 
-[▶ Watch the 60-second teaser](https://aimdb.dev/film/AimDB-launch.mp4) · [Local MP4 (11 MB)](assets/fleet.mp4)
+<p align="center">
+  <a href="rust-toolchain.toml"><img src="https://img.shields.io/badge/rust-1.98-orange?logo=rust" alt="Rust 1.98"></a>
+  <a href="#add-a-real-stm32-power-station"><img src="https://img.shields.io/badge/STM32-H563ZI-03234B?logo=stmicroelectronics" alt="STM32H563ZI"></a>
+  <a href="#ask-an-agent"><img src="https://img.shields.io/badge/MCP-read--only-14b8a6" alt="Read-only MCP"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0"></a>
+</p>
+
+<p align="center">
+  <a href="#run-locally">Run locally</a> ·
+  <a href="#upgrade-a-station">Upgrade a station</a> ·
+  <a href="#add-a-real-stm32-power-station">Add an STM32</a> ·
+  <a href="#ask-an-agent">Ask an agent</a> ·
+  <a href="GUIDE.md">Guide</a>
+</p>
+
+<p align="center">
+  <a href="https://aimdb.dev/film/AimDB-launch.mp4"><img src="assets/fleet.jpg" width="720" alt="Watch the Talk to Your Fleet teaser"></a>
+</p>
+
+<p align="center">
+  <a href="https://aimdb.dev/film/AimDB-launch.mp4">▶ Watch the 60-second teaser</a> ·
+  <a href="assets/fleet.mp4">Local MP4 (11 MB)</a>
+</p>
+
+```mermaid
+flowchart LR
+    client["CLI or agent<br/>read-only"] -.->|inspects every instance| fleet
+    subgraph fleet["Your fleet: each box is an AimDB instance"]
+        alpha["Alpha<br/>420 W"] --> hub
+        beta["Beta<br/>315,000 mW"] --> hub
+        gamma["Gamma<br/>280 W"] --> hub
+        delta["Delta on STM32<br/>350 W (optional)"] -->|Ethernet or USB| hub
+        hub["Hub<br/>everything in mW"]
+    end
+    style delta stroke:#14b8a6,stroke-width:3px
+    style hub stroke:#14b8a6,stroke-width:3px
+```
+
+Stations can run different versions of the same data contract. The hub converts
+older readings to milliwatts, so you can upgrade stations one at a time.
+The CLI and your agent connect to each station and the hub directly, so you can
+compare what a station sends with what the hub stores.
 
 ## Run locally
 
@@ -23,7 +66,7 @@ In the same terminal, start the fleet. Verify the commit before approving the bu
 aimdb run --git https://github.com/lxsaah/talk-to-your-fleet
 ```
 
-## Try it with two terminals
+## Upgrade a station
 
 Copy the endpoint assignments from startup into a second terminal and run
 
@@ -37,10 +80,67 @@ Compare matching sample IDs. If Alpha sends **420 W**, the hub reports **420,000
 At `fleet >`, type `upgrade alpha`. After five seconds, repeat the reads.
 Both now report milliwatts. Type `quit` to stop the fleet.
 
+## Add a real STM32 power station
+
+**Delta** is a fourth station that runs on a microcontroller. The board runs its own
+AimDB instance and uses the [same data contracts](contracts/src/lib.rs) as the
+stations on your laptop. Its meter is simulated at about 350 W, and the LED toggles
+with every reading.
+
+**You need** an ST Nucleo-H563ZI, a USB cable to its ST-LINK connector,
+[probe-rs](https://probe.rs), and an Ethernet connection to a network with DHCP that your
+computer can reach. No Ethernet? [Use the USB cable alone](GUIDE.md#without-ethernet).
+
+### 1. Flash the board
+
+```sh
+git clone https://github.com/lxsaah/talk-to-your-fleet
+cd talk-to-your-fleet/firmware
+cargo run
+```
+
+Wait for `delta=tcp://BOARD-IP:7001` in the log, then press Ctrl+C. The board keeps running.
+
+### 2. Start the fleet with Delta
+
+If a fleet is already running, type `quit` first. Replace `BOARD-IP` with the address from the log.
+
+```sh
+cd ..
+aimdb run --path . -- --delta BOARD-IP
+```
+
+Copy the new endpoint assignments, including `delta`, into your second terminal.
+Then compare the board with the hub:
+
+```sh
+aimdb --connect "$delta" record get power   # watts, straight from the board
+aimdb --connect "$hub" record get delta     # milliwatts, converted by the hub
+```
+
+### 3. Upgrade the firmware
+
+Leave the fleet running. From `firmware/` in another terminal, flash version 2:
+
+```sh
+cargo run --features v2
+```
+
+Delta goes offline while it is flashed, then returns sending milliwatts. The hub
+reconnects on its own and the other stations keep running. To roll back, use `cargo run`.
+
+[Full board guide](GUIDE.md#add-a-real-board-delta-on-an-stm32) · [Firmware source](firmware/src/main.rs)
+
 ## Ask an agent
 
 [Connect a read-only MCP agent](GUIDE.md#ask-an-agent) and ask
 
 > Which stations still send watts? Show me how the hub converts one reading.
 
-[How it works](GUIDE.md) · [Add an STM32](GUIDE.md#add-a-real-board-delta-on-an-stm32) · [Troubleshooting](GUIDE.md#data-path-and-troubleshooting) · [Apache 2.0](LICENSE)
+The agent can inspect every station as well as the hub. It discovers the instances on
+your computer. If you added Delta over Ethernet, give the agent its `tcp://` address.
+Over USB alone, it sees Delta through the hub.
+
+## Learn more
+
+[How it works](GUIDE.md) · [Connect an external meter](GUIDE.md#switch-to-an-external-meter) · [Troubleshooting](GUIDE.md#data-path-and-troubleshooting) · [Apache 2.0](LICENSE)
