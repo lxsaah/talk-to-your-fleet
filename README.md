@@ -68,7 +68,8 @@ for platform setup.
 ```sh
 rustup toolchain install 1.98
 cargo +1.98 install --locked --git https://github.com/aimdb-dev/aimdb \
-  --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli
+  --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli \
+  --features transport-tcp
 ```
 
 </details>

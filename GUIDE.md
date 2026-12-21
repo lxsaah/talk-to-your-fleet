@@ -66,11 +66,12 @@ for the builder and migration patterns.
   provides `aimdb run`, the inspection commands and `aimdb mcp`:
 
   ```sh
-  cargo +1.98 install --locked --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli
+  cargo +1.98 install --locked --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli --features transport-tcp
   ```
 
   `+1.98` builds with the pinned compiler, and `--locked` uses the
-  dependency versions AimDB was tested with.
+  dependency versions AimDB was tested with. `transport-tcp` lets the CLI
+  and `aimdb mcp` open `tcp://` endpoints, which the optional board needs.
 
 - **Network access** for the first build. No broker, Docker, model or API
   key is required.
@@ -214,17 +215,11 @@ STM32 (delta) ──AimX over Ethernet or USB serial──▶ Hub (delta, milliw
 | An Ethernet cable to a LAN with DHCP, reachable from your computer | Lets the CLI and your agent inspect the board. Without it, the board can only feed the hub over USB. |
 | [probe-rs](https://probe.rs) | Flashes the firmware. AimDB does not flash boards. |
 | The ARM target `thumbv8m.main-none-eabihf` | Installed automatically by rustup from `firmware/rust-toolchain.toml` on the first build. |
-| An `aimdb` CLI with TCP support | Opens the board's `tcp://` endpoint. The prebuilt CLI from `https://aimdb.dev/install` includes it. |
+| An `aimdb` CLI with TCP support | Opens the board's `tcp://` endpoint. Both documented install methods include it. |
 
-If you installed the prebuilt CLI as in the [quickstart](README.md#run-locally),
-skip this step. A CLI built with the `cargo install` command under
-[Prerequisites](#prerequisites) has no TCP support, so reinstall it with the
-feature enabled. `aimdb mcp` is the same binary, so your agent gains TCP
-access too:
-
-```sh
-cargo +1.98 install --locked --force --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli --features transport-tcp
-```
+Both install methods in the [README](README.md#run-locally) include TCP
+support. If you built the CLI earlier without `--features transport-tcp`,
+rerun the command under [Prerequisites](#prerequisites) with `--force`.
 
 ### Flash the board and start the fleet
 
