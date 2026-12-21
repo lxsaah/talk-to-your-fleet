@@ -23,11 +23,11 @@ Add a real STM32 as the fourth station, and let a read-only agent watch them all
 </p>
 
 <p align="center">
-  <img src="assets/upgrade.gif" width="900" alt="Alpha restarts and switches from v1 watts to v2 milliwatts while Beta, Gamma and a simulated STM32 station keep reporting.">
+  <img src="assets/upgrade.gif" width="900" alt="Alpha restarts and switches from v1 watts to v2 milliwatts while Beta, Gamma and Delta (STM32) keep reporting.">
 </p>
 
 <p align="center">
-  <em>The demo simulates Delta over TCP. Start with three stations or <a href="#add-a-real-stm32-power-station">connect an STM32</a> as the fourth.</em><br>
+  <em>Delta runs on an <a href="#add-a-real-stm32-power-station">STM32</a> and keeps reporting while Alpha restarts.</em><br>
   <a href="https://aimdb.dev/film/AimDB-launch.mp4">▶ Watch the 60-second teaser</a> ·
   <a href="assets/fleet.mp4">Local MP4 (11 MB)</a>
 </p>
