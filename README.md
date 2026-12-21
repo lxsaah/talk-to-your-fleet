@@ -23,7 +23,7 @@ Add a real STM32 as the fourth station, and let a read-only agent watch them all
 </p>
 
 <p align="center">
-  <a href="https://aimdb.dev/film/AimDB-launch.mp4"><img src="assets/fleet.jpg" width="720" alt="Watch the Talk to Your Fleet teaser"></a>
+  <img src="assets/upgrade.gif" width="900" alt="Alpha restarts and switches from v1 watts to v2 milliwatts while Beta and Gamma keep reporting.">
 </p>
 
 <p align="center">
@@ -35,19 +35,42 @@ Add a real STM32 as the fourth station, and let a read-only agent watch them all
   <img src="assets/fleet-flow.svg" alt="Alpha, Beta, Gamma and optional STM32 station Delta send readings to a hub that stores milliwatts. A read-only CLI or agent inspects each instance.">
 </p>
 
-Stations can run different versions of the same data contract. The hub converts
-older readings to milliwatts, so you can upgrade stations one at a time.
-The CLI and your agent connect to each station and the hub directly, so you can
-compare what a station sends with what the hub stores.
+## Why AimDB?
+
+A meter sends `420`. Does that mean 420 watts or 420 milliwatts? During a
+rolling firmware update, both answers can be right for different devices.
+Guess wrong and that meter contributes 1,000 times too much or too little.
+
+AimDB lets the firmware and hub share the [versioned data contracts](contracts/).
+The hub converts v1 readings to milliwatts and accepts v2 readings as they
+arrive. Upgrade Alpha and compare the same sample at the station and the hub.
+The units on the wire change while the hub keeps adding up milliwatts.
 
 ## Run locally
 
-Use Linux (glibc), macOS or WSL 2 with curl, Git and a C linker.
-Accept the Rust 1.98 install prompt if needed.
+The simulation needs no board, broker or API key. On Linux (glibc), macOS
+or WSL 2, start with Git and a C linker. Choose one installation method.
+
+**Quick install** with curl. Accept the Rust 1.98 prompt if needed.
 
 ```sh
 curl -fsSL https://aimdb.dev/install | sh
 ```
+
+<details>
+<summary>Manual install with rustup and Cargo</summary>
+
+With [rustup](https://rustup.rs/) installed, build the CLI from the same
+AimDB revision as the fleet. See the [prerequisites](GUIDE.md#prerequisites)
+for platform setup.
+
+```sh
+rustup toolchain install 1.98
+cargo +1.98 install --locked --git https://github.com/aimdb-dev/aimdb \
+  --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli
+```
+
+</details>
 
 In the same terminal, start the fleet. Verify the commit before approving the build.
 
