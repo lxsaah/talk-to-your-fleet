@@ -1,6 +1,6 @@
 # Working on this fleet
 
-Before changing AimDB wiring, read the [usage guide](https://github.com/aimdb-dev/aimdb/blob/55fe6d0ad933692e2469e66eeffbd818b1268163/docs/aimdb-usage-guide.md)
+Before changing AimDB wiring, read the [usage guide](https://github.com/aimdb-dev/aimdb/blob/554b7e7c5f8b4e40702d59b0d7f5534f116a457e/docs/aimdb-usage-guide.md)
 and check APIs against the revision pinned in Cargo.toml.
 
 - Share typed keys, schemas, migrations and simulation in `contracts/`.

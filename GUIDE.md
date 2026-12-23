@@ -43,7 +43,7 @@ semantics would need an explicit version signal.
 Use the station's declared `SchemaType` metadata to verify the version.
 This is what `watch_instance` compares across restarts.
 
-See the [AimDB usage guide](https://github.com/aimdb-dev/aimdb/blob/55fe6d0ad933692e2469e66eeffbd818b1268163/docs/aimdb-usage-guide.md)
+See the [AimDB usage guide](https://github.com/aimdb-dev/aimdb/blob/554b7e7c5f8b4e40702d59b0d7f5534f116a457e/docs/aimdb-usage-guide.md)
 for the builder and migration patterns.
 
 ## Prerequisites
@@ -53,7 +53,7 @@ for the builder and migration patterns.
   first build.
 - **The Rust toolchain**, installed with [rustup](https://rustup.rs), plus
   the native linker of your platform (Xcode Command Line Tools on macOS,
-  `build-essential` or equivalent on Linux). The pinned AimDB revision
+  `build-essential` or equivalent on Linux). AimDB v4.0.0
   needs Rust 1.98. Inside this repository `rust-toolchain.toml` selects it
   whatever your default toolchain is, but the CLI install below runs
   outside the repository, so install 1.98 first:
@@ -66,7 +66,7 @@ for the builder and migration patterns.
   provides `aimdb run`, the inspection commands and `aimdb mcp`:
 
   ```sh
-  cargo +1.98 install --locked --git https://github.com/aimdb-dev/aimdb --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli --features transport-tcp
+  cargo +1.98 install --locked --git https://github.com/aimdb-dev/aimdb --rev 554b7e7c5f8b4e40702d59b0d7f5534f116a457e aimdb-cli --features transport-tcp
   ```
 
   `+1.98` builds with the pinned compiler, and `--locked` uses the

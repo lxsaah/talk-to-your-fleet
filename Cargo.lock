@@ -4,13 +4,13 @@ version = 4
 
 [[package]]
 name = "aimdb-build-info"
-version = "0.1.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.1.1"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 
 [[package]]
 name = "aimdb-client"
-version = "0.8.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.9.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-build-info",
  "aimdb-core",
@@ -28,8 +28,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-core"
-version = "3.0.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "4.0.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-build-info",
  "aimdb-derive",
@@ -47,8 +47,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-data-contracts"
-version = "0.3.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.4.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-core",
  "aimdb-derive",
@@ -58,8 +58,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-derive"
-version = "0.3.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.4.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -68,8 +68,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-serial-connector"
-version = "0.2.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.3.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-core",
  "aimdb-tokio-adapter",
@@ -80,16 +80,16 @@ dependencies = [
 
 [[package]]
 name = "aimdb-tcp-connector"
-version = "0.2.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.3.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-core",
 ]
 
 [[package]]
 name = "aimdb-tokio-adapter"
-version = "0.8.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.9.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-core",
  "log",
@@ -99,8 +99,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-uds-connector"
-version = "0.2.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.3.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-core",
  "tokio",

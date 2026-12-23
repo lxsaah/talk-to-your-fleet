@@ -19,13 +19,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["full"] }
-aimdb-core = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["std"] }
-aimdb-tokio-adapter = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["net", "observability"] }
-aimdb-data-contracts = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["migratable"] }
-aimdb-tcp-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["std"] }
-aimdb-uds-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c" }
-aimdb-client = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["transport-tcp"] }
-aimdb-serial-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "46e2f05c14545a2bb5c3a939ba8a60653603a05c", features = ["std"] }
+aimdb-core = { git = "https://github.com/aimdb-dev/aimdb", rev = "554b7e7c5f8b4e40702d59b0d7f5534f116a457e", features = ["std"] }
+aimdb-tokio-adapter = { git = "https://github.com/aimdb-dev/aimdb", rev = "554b7e7c5f8b4e40702d59b0d7f5534f116a457e", features = ["net", "observability"] }
+aimdb-data-contracts = { git = "https://github.com/aimdb-dev/aimdb", rev = "554b7e7c5f8b4e40702d59b0d7f5534f116a457e", features = ["migratable"] }
+aimdb-tcp-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "554b7e7c5f8b4e40702d59b0d7f5534f116a457e", features = ["std"] }
+aimdb-uds-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "554b7e7c5f8b4e40702d59b0d7f5534f116a457e" }
+aimdb-client = { git = "https://github.com/aimdb-dev/aimdb", rev = "554b7e7c5f8b4e40702d59b0d7f5534f116a457e", features = ["transport-tcp"] }
+aimdb-serial-connector = { git = "https://github.com/aimdb-dev/aimdb", rev = "554b7e7c5f8b4e40702d59b0d7f5534f116a457e", features = ["std"] }
 
 [dev-dependencies]
 tokio-serial = { version = "5", default-features = false }

@@ -62,13 +62,13 @@ curl -fsSL https://aimdb.dev/install | sh
 <summary>Manual install with rustup and Cargo</summary>
 
 With [rustup](https://rustup.rs/) installed, build the CLI from the same
-AimDB revision as the fleet. See the [prerequisites](GUIDE.md#prerequisites)
+AimDB v4.0.0 release as the fleet. See the [prerequisites](GUIDE.md#prerequisites)
 for platform setup.
 
 ```sh
 rustup toolchain install 1.98
 cargo +1.98 install --locked --git https://github.com/aimdb-dev/aimdb \
-  --rev 46e2f05c14545a2bb5c3a939ba8a60653603a05c aimdb-cli \
+  --rev 554b7e7c5f8b4e40702d59b0d7f5534f116a457e aimdb-cli \
   --features transport-tcp
 ```
 

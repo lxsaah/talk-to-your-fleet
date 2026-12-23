@@ -13,8 +13,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-build-info"
-version = "0.1.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.1.1"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "serde_json",
  "sha2",
@@ -22,8 +22,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-core"
-version = "3.0.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "4.0.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-build-info",
  "async-channel",
@@ -41,8 +41,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-data-contracts"
-version = "0.3.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.4.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-core",
  "aimdb-derive",
@@ -52,8 +52,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-derive"
-version = "0.3.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.4.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -62,23 +62,23 @@ dependencies = [
 
 [[package]]
 name = "aimdb-embassy-adapter"
-version = "0.8.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.9.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-core",
  "defmt 1.2.0",
  "embassy-executor",
  "embassy-futures",
  "embassy-net",
- "embassy-sync",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-io-async 0.7.0",
 ]
 
 [[package]]
 name = "aimdb-serial-connector"
-version = "0.2.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.3.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-core",
  "aimdb-embassy-adapter",
@@ -88,8 +88,8 @@ dependencies = [
 
 [[package]]
 name = "aimdb-tcp-connector"
-version = "0.2.0"
-source = "git+https://github.com/aimdb-dev/aimdb?rev=46e2f05c14545a2bb5c3a939ba8a60653603a05c#46e2f05c14545a2bb5c3a939ba8a60653603a05c"
+version = "0.3.0"
+source = "git+https://github.com/aimdb-dev/aimdb?rev=554b7e7c5f8b4e40702d59b0d7f5534f116a457e#554b7e7c5f8b4e40702d59b0d7f5534f116a457e"
 dependencies = [
  "aimdb-core",
  "aimdb-embassy-adapter",
@@ -425,7 +425,7 @@ dependencies = [
  "defmt 1.2.0",
  "embassy-futures",
  "embassy-hal-internal 0.4.0",
- "embassy-sync",
+ "embassy-sync 0.8.0",
  "embassy-time",
  "embedded-hal 0.2.7",
  "embedded-hal 1.0.0",
@@ -504,7 +504,7 @@ dependencies = [
  "defmt 1.2.0",
  "document-features",
  "embassy-net-driver",
- "embassy-sync",
+ "embassy-sync 0.8.0",
  "embassy-time",
  "embedded-io-async 0.7.0",
  "embedded-nal-async",
@@ -516,9 +516,10 @@ dependencies = [
 [[package]]
 name = "embassy-net-driver"
 version = "0.2.0"
-source = "git+https://github.com/embassy-rs/embassy?rev=03c826f2544220cb44b2dec05f5d636a80d39382#03c826f2544220cb44b2dec05f5d636a80d39382"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "524eb3c489760508f71360112bca70f6e53173e6fe48fc5f0efd0f5ab217751d"
 dependencies = [
- "defmt 1.2.0",
+ "defmt 0.3.101",
 ]
 
 [[package]]
@@ -541,7 +542,7 @@ dependencies = [
  "embassy-futures",
  "embassy-hal-internal 0.5.0",
  "embassy-net-driver",
- "embassy-sync",
+ "embassy-sync 0.8.0",
  "embassy-time",
  "embassy-time-driver",
  "embassy-time-queue-utils",
@@ -576,7 +577,8 @@ dependencies = [
 [[package]]
 name = "embassy-sync"
 version = "0.8.0"
-source = "git+https://github.com/embassy-rs/embassy?rev=03c826f2544220cb44b2dec05f5d636a80d39382#03c826f2544220cb44b2dec05f5d636a80d39382"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7bbd85cf5a5ae56bdf26f618364af642d1d0a4e245cdd75cd9aabda382f65a81"
 dependencies = [
  "cfg-if",
  "critical-section",
@@ -585,6 +587,21 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "heapless",
+]
+
+[[package]]
+name = "embassy-sync"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "23c06913a13bb2873162c05f7177f2f59c4835808a829c7c7315588463ae1c53"
+dependencies = [
+ "critical-section",
+ "defmt 1.2.0",
+ "embedded-io-async 0.7.0",
+ "futures-core",
+ "futures-sink",
+ "heapless",
+ "mutex-traits",
 ]
 
 [[package]]
@@ -642,7 +659,7 @@ checksum = "fb205e26d59e483e8c48f91f637ec217ec7e2cfb0b61d50482301b991b4ff431"
 dependencies = [
  "critical-section",
  "defmt 1.2.0",
- "embassy-sync",
+ "embassy-sync 0.8.0",
  "embassy-time",
  "embassy-usb-driver",
  "portable-atomic",
@@ -988,6 +1005,12 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "mutex-traits"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3929f2b5633d29cf7b6624992e5f3c1e9334f1193423e12d17be4faf678cde3f"
 
 [[package]]
 name = "nb"
@@ -1369,7 +1392,7 @@ dependencies = [
  "embassy-executor",
  "embassy-net",
  "embassy-stm32",
- "embassy-sync",
+ "embassy-sync 0.9.0",
  "embassy-time",
  "embedded-alloc",
  "fleet-contracts",
